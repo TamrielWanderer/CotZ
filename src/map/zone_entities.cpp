@@ -246,6 +246,12 @@ void CZoneEntities::InsertPC(CCharEntity* PChar)
     ShowWarningFmt("[crash-diag] InsertPC {} (id {}, ptr {}, targid {})", PChar->getName(), PChar->id, fmt::ptr(PChar), PChar->targid);
     ShowWarningFmt("[crash-diag] InsertPC: list size {}, id set size {}, list has targid {}", m_charList.size(), m_charTargIds.size(), m_charList.contains(PChar->targid));
 
+    // [crash-diag] Does operator[] on a key that exists add a second entry in this build? Tested on a copy.
+    auto       diagCopy   = m_charList;
+    const auto diagBefore = diagCopy.size();
+    auto*      diagFound  = diagCopy[PChar->targid];
+    ShowWarningFmt("[crash-diag] operator[] probe: size {} -> {}, value {} (expected {})", diagBefore, diagCopy.size(), fmt::ptr(diagFound), fmt::ptr(PChar));
+
     // Mobs keep a returning char's enmity, but it still points at the char object that zoned out.
     FOR_EACH_PAIR_CAST_SECOND(CMobEntity*, PMob, m_mobList)
     {
