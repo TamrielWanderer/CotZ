@@ -27,6 +27,7 @@
 #include "common/logging.h"
 #include "common/settings.h"
 #include "common/timer.h"
+#include "common/types/flat_hash_map.h"
 #include "common/utils.h"
 #include "common/vana_time.h"
 #include "common/version.h"
@@ -72,7 +73,9 @@
 #include "utils/trustutils.h"
 #include "utils/zoneutils.h"
 
+#include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <thread>
 
 #ifdef _WIN32
@@ -214,6 +217,71 @@ auto MapEngine::init() -> Task<void>
 
     co_await zoneutils::Initialize(scheduler_, config_);
     instanceutils::Initialize(config_);
+
+    // [trust-diag] A copy of the player lookup that left a null entry in the zone's player list,
+    // run in the same setting: a coroutine, after a suspension, with a single entry.
+    {
+        static int                diagDummy = 0;
+        FlatHashMap<uint16, int*> diagList;
+        std::set<uint16>          diagIdSet;
+        const uint16              diagLast   = 0;
+        const uint16              diagTargid = 0x400;
+
+        diagIdSet.insert(diagTargid);
+        diagList[diagTargid] = &diagDummy;
+
+        co_await scheduler_.yield();
+
+        std::set<uint16>::iterator diagIter = diagIdSet.lower_bound(diagLast);
+        if (diagIter == diagIdSet.end())
+        {
+            diagIter = diagIdSet.begin();
+        }
+
+        const std::size_t diagMax   = std::min<std::size_t>(diagIdSet.size(), std::min<std::size_t>(10000U / diagIdSet.size(), 20U));
+        int               diagFound = 0;
+
+        for (std::size_t i = 0; i < diagMax; i++)
+        {
+            int* diagValue = static_cast<int*>(diagList[*diagIter]);
+            ++diagIter;
+
+            if (diagIter == diagIdSet.end())
+            {
+                diagIter = diagIdSet.begin();
+            }
+
+            if (diagValue == &diagDummy)
+            {
+                ++diagFound;
+            }
+        }
+
+        ShowWarningFmt("[trust-diag] lookup replica: list size {} (expected 1), found {} of {}", diagList.size(), diagFound, diagMax);
+
+        // The same for a spawn list: 32 bit keys, contains and erase.
+        FlatHashMap<uint32, int*> diagSpawnList;
+        int                       diagMisses = 0;
+
+        for (uint32 diagId = 0x1000000; diagId < 0x1000040; ++diagId)
+        {
+            diagSpawnList[diagId] = &diagDummy;
+        }
+
+        for (uint32 diagId = 0x1000000; diagId < 0x1000040; ++diagId)
+        {
+            if (!diagSpawnList.contains(diagId))
+            {
+                ++diagMisses;
+            }
+            else
+            {
+                diagSpawnList.erase(diagId);
+            }
+        }
+
+        ShowWarningFmt("[trust-diag] spawn list replica: {} misses (expected 0), {} left (expected 0)", diagMisses, diagSpawnList.size());
+    }
 
     if (!config_.lazyZones)
     {

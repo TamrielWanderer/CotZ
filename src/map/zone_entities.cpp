@@ -217,6 +217,7 @@ void CZoneEntities::TryAddToNearbySpawnLists(CBaseEntity* PEntity)
                     }
                     case TYPE_TRUST:
                     {
+                        ShowWarningFmt("[trust-diag] spawn list add (insert): {} gets trust id {} ptr {}", PCurrentChar->getName(), PEntity->id, fmt::ptr(PEntity));
                         PCurrentChar->SpawnTRUSTList[PEntity->id] = PEntity;
                         PCurrentChar->updateEntityPacket(PEntity, ENTITY_SPAWN, UPDATE_ALL_MOB);
                         break;
@@ -922,6 +923,28 @@ void CZoneEntities::syncSpawnListWithGrid(CCharEntity*                     PChar
     {
         auto* entity = spawnList[id];
         spawnList.erase(id);
+
+        // [trust-diag] A trust that has been destroyed must not be read. The despawn packet is built
+        // from the entity, so a stale pointer here crashes the server.
+        if (objtype == TYPE_TRUST)
+        {
+            bool diagAlive = false;
+            for (const auto& [diagTargid, diagTrust] : m_trustList)
+            {
+                if (diagTrust == entity)
+                {
+                    diagAlive = true;
+                }
+            }
+
+            ShowWarningFmt("[trust-diag] spawn list remove: {} loses trust id {} ptr {}, still in the zone's trust list: {}", PChar->getName(), id, fmt::ptr(entity), diagAlive);
+
+            if (!diagAlive)
+            {
+                continue;
+            }
+        }
+
         PChar->updateEntityPacket(entity, ENTITY_DESPAWN, UPDATE_NONE);
     }
 
@@ -941,6 +964,11 @@ void CZoneEntities::syncSpawnListWithGrid(CCharEntity*                     PChar
             }
 
             return;
+        }
+
+        if (objtype == TYPE_TRUST)
+        {
+            ShowWarningFmt("[trust-diag] spawn list add (sync): {} gets trust id {} ptr {}, status {}", PChar->getName(), entity->id, fmt::ptr(entity), static_cast<int>(entity->status));
         }
 
         spawnList[entity->id] = entity;
@@ -1910,8 +1938,22 @@ auto CZoneEntities::trustTick(CTrustEntity* PTrust, timer::time_point tick) -> T
             PCurrentMob->PEnmityContainer->Clear(PTrust->id);
         }
 
+        ShowWarningFmt("[trust-diag] trust tick: {} id {} ptr {} has disappeared, {} chars in zone", PTrust->getName(), PTrust->id, fmt::ptr(PTrust), m_charList.size());
+
         FOR_EACH_PAIR_CAST_SECOND(CCharEntity*, PChar, m_charList)
         {
+            bool diagHeld = false;
+            for (const auto& [diagId, diagEntity] : PChar->SpawnTRUSTList)
+            {
+                if (diagEntity == PTrust)
+                {
+                    diagHeld = true;
+                    ShowWarningFmt("[trust-diag]   {} holds it under key {}", PChar->getName(), diagId);
+                }
+            }
+
+            ShowWarningFmt("[trust-diag]   {}: held {}, contains(id) {}, list size {}", PChar->getName(), diagHeld, PChar->SpawnTRUSTList.contains(PTrust->id), PChar->SpawnTRUSTList.size());
+
             if (PChar->SpawnTRUSTList.contains(PTrust->id))
             {
                 PChar->SpawnTRUSTList.erase(PTrust->id);
@@ -2120,6 +2162,7 @@ auto CZoneEntities::ZoneServer(timer::time_point tick) -> Task<void>
     {
         if (auto itr = m_trustList.find(PTrust->targid); itr != m_trustList.end())
         {
+            ShowWarningFmt("[trust-diag] destroying trust id {} ptr {}", PTrust->id, fmt::ptr(PTrust));
             onEntityDespawned(itr->second);
             m_trustList.erase(itr);
             m_dynamicTargIdsToDelete.emplace_back(PTrust->targid, timer::now());
