@@ -1,0 +1,114 @@
+-----------------------------------
+-- Verifies the pure parts of the cotz_rogue module: the seeded generator and
+-- the weighted job offer.
+--
+-- See: modules/cotz_rogue/
+-----------------------------------
+local rng = require('modules/cotz_rogue/lua/core/rng')
+local run = require('modules/cotz_rogue/lua/core/run')
+
+describe('Module: cotz_rogue', function()
+    describe('rng.hash', function()
+        it('matches the FNV-1a reference values', function()
+            assert(rng.hash('') == 0x811C9DC5, 'empty string')
+            assert(rng.hash('a') == 0xE40C292C, 'single character')
+            assert(rng.hash('foobar') == 0xBF9CF968, 'longer string')
+        end)
+
+        it('joins its arguments', function()
+            assert(rng.hash('foo', 'bar') == rng.hash('foo:bar'), 'arguments are joined with a colon')
+            assert(rng.hash('cotz', 1) ~= rng.hash('cotz', 2), 'different arguments give different hashes')
+        end)
+    end)
+
+    describe('rng.new', function()
+        it('repeats the same sequence for the same seed', function()
+            local first  = rng.new(12345)
+            local second = rng.new(12345)
+
+            for _ = 1, 100 do
+                assert(first:next() == second:next(), 'sequences diverged')
+            end
+        end)
+
+        it('matches the xorshift32 reference value', function()
+            assert(rng.new(1):next() == 270369, 'first output for seed 1')
+        end)
+
+        it('accepts a zero seed', function()
+            assert(rng.new(0):next() ~= 0, 'zero seed must not lock the generator at zero')
+        end)
+
+        it('keeps integers inside the requested range', function()
+            local generator = rng.new(99)
+
+            for _ = 1, 1000 do
+                local value = generator:int(3, 7)
+                assert(value >= 3 and value <= 7, string.format('%d is outside 3 to 7', value))
+            end
+        end)
+
+        it('never picks a zero weight', function()
+            local generator = rng.new(7)
+
+            for _ = 1, 1000 do
+                assert(generator:weightedIndex({ 0, 5, 0 }) == 2, 'picked a zero weight')
+            end
+
+            assert(generator:weightedIndex({ 0, 0 }) == nil, 'all zero weights must return nil')
+        end)
+    end)
+
+    describe('job offer', function()
+        local levels =
+        {
+            { job = xi.job.WAR, level = 99 },
+            { job = xi.job.MNK, level = 1 },
+            { job = xi.job.WHM, level = 50 },
+            { job = xi.job.BLM, level = 75 },
+            { job = xi.job.RDM, level = 10 },
+        }
+
+        it('weights low levels above high levels', function()
+            assert(run.jobWeight(1) == 9801, 'level 1')
+            assert(run.jobWeight(50) == 2500, 'level 50')
+            assert(run.jobWeight(99) == 25, 'level 99 uses the floor')
+        end)
+
+        it('offers three different jobs', function()
+            local picked = run.pickJobs(levels, 1)
+
+            assert(#picked == 3, string.format('expected 3 jobs, got %d', #picked))
+            assert(picked[1] ~= picked[2] and picked[1] ~= picked[3] and picked[2] ~= picked[3], 'jobs repeat')
+        end)
+
+        it('offers every job when fewer than three are unlocked', function()
+            local picked = run.pickJobs({ levels[1], levels[2] }, 1)
+
+            assert(#picked == 2, string.format('expected 2 jobs, got %d', #picked))
+        end)
+
+        it('gives the same offer for the same seed', function()
+            local first  = run.pickJobs(levels, 424242)
+            local second = run.pickJobs(levels, 424242)
+
+            for index = 1, #first do
+                assert(first[index] == second[index], 'offers differ for the same seed')
+            end
+        end)
+
+        it('offers the level 1 job far more often than the level 99 job', function()
+            local counts = { [xi.job.WAR] = 0, [xi.job.MNK] = 0 }
+
+            for seed = 1, 2000 do
+                local first = run.pickJobs(levels, seed)[1]
+                if counts[first] then
+                    counts[first] = counts[first] + 1
+                end
+            end
+
+            assert(counts[xi.job.MNK] > counts[xi.job.WAR] * 20,
+                string.format('level 1 job picked first %d times, level 99 job %d times', counts[xi.job.MNK], counts[xi.job.WAR]))
+        end)
+    end)
+end)
