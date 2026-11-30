@@ -1946,7 +1946,20 @@ auto CZoneEntities::charTick(CCharEntity* PChar, timer::time_point tick) -> Task
             PChar->StatusEffectContainer->TickEffects(tick);
         }
 
+        // [crash-diag] The first ticks only: do the local vars survive the character's own tick?
+        static int diagTicks = 0;
+        if (diagTicks < 10)
+        {
+            ShowWarningFmt("[crash-diag] char tick {} before AI: ptr {}, local var count {}", diagTicks, fmt::ptr(PChar), PChar->GetLocalVars().size());
+        }
+
         co_await PChar->PAI->Tick(tick);
+
+        if (diagTicks < 10)
+        {
+            ShowWarningFmt("[crash-diag] char tick {} after AI: local var count {}, ZoningIn {}", diagTicks, PChar->GetLocalVars().size(), PChar->GetLocalVar("ZoningIn"));
+            ++diagTicks;
+        }
 
         if (PChar->PTreasurePool)
         {

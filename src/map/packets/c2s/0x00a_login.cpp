@@ -121,8 +121,11 @@ void GP_CLI_COMMAND_LOGIN::process(MapSession* PSession, CCharEntity* PChar) con
             PHost->moghouse().addVisitor(PChar);
         }
 
+        ShowWarningFmt("[crash-diag] login: before OnZoneIn, ptr {}, local var count {}", fmt::ptr(PChar), PChar->GetLocalVars().size());
         luautils::OnZoneIn(PChar);
+        ShowWarningFmt("[crash-diag] login: after OnZoneIn, local var count {}", PChar->GetLocalVars().size());
         luautils::OnGameIn(PChar, PChar->arrivedByZoning);
+        ShowWarningFmt("[crash-diag] login: after OnGameIn, local var count {}, ZoningIn {}", PChar->GetLocalVars().size(), PChar->GetLocalVar("ZoningIn"));
 
         // Current zone could either be current zone or destination
         CZone* currentZone = zoneutils::GetZone(PChar->getZone());
@@ -179,5 +182,7 @@ void GP_CLI_COMMAND_LOGIN::process(MapSession* PSession, CCharEntity* PChar) con
         }
 
         PChar->PAI->QueueAction(queueAction_t(4000ms, false, zoneutils::AfterZoneIn));
+
+        ShowWarningFmt("[crash-diag] login: handler end, local var count {}, ZoningIn {}", PChar->GetLocalVars().size(), PChar->GetLocalVar("ZoningIn"));
     }
 }

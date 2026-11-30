@@ -1385,6 +1385,19 @@ auto CZone::CheckTriggerAreas() -> Task<void>
             // TODO: When we start to use octrees or spatial hashing to split up zones,
             //     : use them here to make the search domain smaller.
 
+            // [crash-diag] The first calls only: is this the character that was inserted, and are its local vars intact?
+            static int diagCalls = 0;
+            if (diagCalls < 20)
+            {
+                ++diagCalls;
+                ShowWarningFmt("[crash-diag] trigger check {} in {}: ptr {}", diagCalls, getName(), fmt::ptr(PChar));
+                ShowWarningFmt("[crash-diag]   id {}, name {}, local var count {}", PChar->id, PChar->getName(), PChar->GetLocalVars().size());
+                for (const auto& [diagKey, diagValue] : PChar->GetLocalVars())
+                {
+                    ShowWarningFmt("[crash-diag]   var {} = {}", diagKey, diagValue);
+                }
+            }
+
             // Do not enter trigger areas while loading in. Set in xi.player.onGameIn
             if (PChar->GetLocalVar("ZoningIn") > 0)
             {
