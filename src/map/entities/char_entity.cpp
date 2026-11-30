@@ -26,6 +26,7 @@
 #include "common/utils.h"
 
 #include <algorithm>
+#include <cpptrace/cpptrace.hpp>
 #include <cstring>
 
 #include "enums/item_lockflg.h"
@@ -268,6 +269,14 @@ CCharEntity::CCharEntity()
 CCharEntity::~CCharEntity()
 {
     TracyZoneScoped;
+
+    // [crash-diag] Who destroys a character, and was it still placed in a zone?
+    ShowWarningFmt("[crash-diag] ~CCharEntity {} (id {}, ptr {}), loc.zone ptr {}", getName(), id, fmt::ptr(this), fmt::ptr(loc.zone));
+    const auto diagTrace = cpptrace::generate_trace();
+    for (const auto& frame : diagTrace.frames)
+    {
+        ShowWarningFmt("[crash-diag]   {}", frame.to_string());
+    }
 
     clearPacketList();
 

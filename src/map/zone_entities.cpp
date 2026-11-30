@@ -243,6 +243,8 @@ void CZoneEntities::InsertPC(CCharEntity* PChar)
     m_charTargIds.insert(PChar->targid);
     m_charList[PChar->targid] = PChar;
 
+    ShowWarningFmt("[crash-diag] InsertPC {} (id {}, ptr {}, targid {})", PChar->getName(), PChar->id, fmt::ptr(PChar), PChar->targid);
+
     // Mobs keep a returning char's enmity, but it still points at the char object that zoned out.
     FOR_EACH_PAIR_CAST_SECOND(CMobEntity*, PMob, m_mobList)
     {
@@ -641,6 +643,7 @@ void CZoneEntities::DecreaseZoneCounter(CCharEntity* PChar)
     }
 
     onEntityDespawned(PChar);
+    ShowWarningFmt("[crash-diag] erasing {} (ptr {}, targid {}) from the zone's char list", PChar->getName(), fmt::ptr(PChar), PChar->targid);
     m_charList.erase(PChar->targid);
     m_charTargIds.erase(PChar->targid);
 
@@ -1953,6 +1956,16 @@ auto CZoneEntities::charTick(CCharEntity* PChar, timer::time_point tick) -> Task
 
     if (PChar->requestedZoneChange || PChar->requestedWarp != WarpRequest::None || PChar->status == xi::Status::Shutdown)
     {
+        if (!m_charsToChangeZone.contains(PChar))
+        {
+            ShowWarningFmt("[crash-diag] {} queued to leave zone: requestedZoneChange {}, requestedWarp {}, status {}, destination {}",
+                           PChar->getName(),
+                           PChar->requestedZoneChange,
+                           static_cast<int>(PChar->requestedWarp),
+                           static_cast<int>(PChar->status),
+                           static_cast<int>(PChar->loc.destination));
+        }
+
         m_charsToChangeZone.insert(PChar);
     }
 

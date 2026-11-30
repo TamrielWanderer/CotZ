@@ -417,11 +417,27 @@ auto MapEngine::persistSweep() -> Task<void>
                 });
         });
 
+    const auto diagRows = batch.positions.size() + batch.effectRows.size() + batch.equipRows.size() + batch.appearances.size() + batch.charVars.size();
+    if (diagRows > 0)
+    {
+        ShowWarningFmt("[crash-diag] persist sweep begin: {} positions, {} effects, {} equip, {} looks, {} char vars",
+                       batch.positions.size(),
+                       batch.effectRows.size(),
+                       batch.equipRows.size(),
+                       batch.appearances.size(),
+                       batch.charVars.size());
+    }
+
     co_await scheduler_.spawnOnWorkerThread(
         [batch = std::move(batch)]() mutable
         {
             batch.write();
         });
+
+    if (diagRows > 0)
+    {
+        ShowWarningFmt("[crash-diag] persist sweep end");
+    }
 }
 
 void MapEngine::onStats(std::vector<std::string>& inputs) const

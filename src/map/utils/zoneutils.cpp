@@ -1614,8 +1614,12 @@ void AfterZoneIn(CBaseEntity* PEntity)
         GetZone(PChar->getZone())->updateCharLevelRestriction(PChar);
     }
 
+    ShowWarningFmt("[crash-diag] AfterZoneIn begin for {} (ptr {})", PChar->getName(), fmt::ptr(PChar));
+
     PChar->aman().onZoneIn();
     luautils::AfterZoneIn(PChar);
+
+    ShowWarningFmt("[crash-diag] AfterZoneIn end for {}", PChar->getName());
 }
 
 auto IsAlwaysOutOfNationControl(const xi::Region region) -> bool

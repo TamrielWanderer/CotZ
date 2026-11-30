@@ -207,6 +207,8 @@ void MapSessionContainer::cleanupSessions(IPP mapIPP)
             {
                 db::preparedStmt("UPDATE char_flags SET disconnecting = 1 WHERE charid = ?", map_session_data->charID);
 
+                ShowWarningFmt("[crash-diag] no packets from {} for 5s, marking link dead (ptr {})", PChar->getName(), fmt::ptr(PChar));
+
                 PChar->isLinkDead = true;
                 PChar->updatemask |= UPDATE_HP;
 

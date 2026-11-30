@@ -66,6 +66,8 @@ void GP_CLI_COMMAND_GAMEOK::process(MapSession* PSession, CCharEntity* PChar) co
     // in the next outgoing batch in an opportunistic fashion.
     //
     // This is why the order below will NOT match 1:1 a retail capture!
+    ShowWarningFmt("[crash-diag] GAMEOK from {} (ptr {})", PChar->getName(), fmt::ptr(PChar));
+
     PChar->pushPacket<GP_SERV_COMMAND_ENTERZONE>(PChar);
     PChar->pushPacket<GP_SERV_COMMAND_ITEM_MAX>(PChar); // Already sent during LOGIN but retail sends it again
     PChar->pushPacket<GP_SERV_COMMAND_CONFIG>(PChar);
