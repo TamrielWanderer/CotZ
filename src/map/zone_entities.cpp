@@ -2235,7 +2235,17 @@ auto CZoneEntities::ZoneServer(timer::time_point tick) -> Task<void>
 
         for (std::size_t i = 0; i < maxIterations; i++)
         {
-            CCharEntity* PChar = static_cast<CCharEntity*>(m_charList[*charTargIdIter]);
+            // Not operator[], which adds a null entry to the list when it does not find the targid.
+            auto* const PChar = [&]() -> CCharEntity*
+            {
+                if (const auto entry = m_charList.find(*charTargIdIter); entry != m_charList.end())
+                {
+                    return static_cast<CCharEntity*>(entry->second);
+                }
+
+                return nullptr;
+            }();
+
             ++charTargIdIter;
 
             if (charTargIdIter == m_charTargIds.end())
