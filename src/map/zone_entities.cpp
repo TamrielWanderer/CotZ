@@ -244,6 +244,7 @@ void CZoneEntities::InsertPC(CCharEntity* PChar)
     m_charList[PChar->targid] = PChar;
 
     ShowWarningFmt("[crash-diag] InsertPC {} (id {}, ptr {}, targid {})", PChar->getName(), PChar->id, fmt::ptr(PChar), PChar->targid);
+    ShowWarningFmt("[crash-diag] InsertPC: list size {}, id set size {}, list has targid {}", m_charList.size(), m_charTargIds.size(), m_charList.contains(PChar->targid));
 
     // Mobs keep a returning char's enmity, but it still points at the char object that zoned out.
     FOR_EACH_PAIR_CAST_SECOND(CMobEntity*, PMob, m_mobList)
@@ -756,8 +757,25 @@ auto CZoneEntities::CharListEmpty() const -> bool
 
 void CZoneEntities::ForEachChar(FnRef<void(CCharEntity*)> func)
 {
+    // [crash-diag] Report and skip a null entry so the list contents can be read from the log.
+    static int diagNulls = 0;
     FOR_EACH_PAIR_CAST_SECOND(CCharEntity*, PChar, m_charList)
     {
+        if (PChar == nullptr)
+        {
+            if (diagNulls < 5)
+            {
+                ++diagNulls;
+                ShowWarningFmt("[crash-diag] ForEachChar: null entry in m_charList (list {}, ids {})", m_charList.size(), m_charTargIds.size());
+                for (const auto& [diagKey, diagValue] : m_charList)
+                {
+                    ShowWarningFmt("[crash-diag]   m_charList holds {} -> {}", diagKey, fmt::ptr(diagValue));
+                }
+            }
+
+            continue;
+        }
+
         func(PChar);
     }
 }
@@ -2261,7 +2279,36 @@ auto CZoneEntities::ZoneServer(timer::time_point tick) -> Task<void>
 
         for (std::size_t i = 0; i < maxIterations; i++)
         {
-            CCharEntity* PChar = static_cast<CCharEntity*>(m_charList[*charTargIdIter]);
+            // [crash-diag] operator[] on a missing key inserts a null entry, which is what the trigger area
+            // check then trips over. Look the key up without inserting, and report a miss.
+            const auto diagTargId = *charTargIdIter;
+            const auto diagEntry  = m_charList.find(diagTargId);
+            if (diagEntry == m_charList.end())
+            {
+                ShowWarningFmt("[crash-diag] compute loop: targid {} is in m_charTargIds but not in m_charList (ids {}, list {}, last id {}, iteration {} of {})",
+                               diagTargId,
+                               m_charTargIds.size(),
+                               m_charList.size(),
+                               m_lastCharComputeTargId,
+                               i,
+                               maxIterations);
+                for (const auto diagId : m_charTargIds)
+                {
+                    ShowWarningFmt("[crash-diag]   m_charTargIds holds {}", diagId);
+                }
+
+                for (const auto& [diagKey, diagValue] : m_charList)
+                {
+                    ShowWarningFmt("[crash-diag]   m_charList holds {} -> {}", diagKey, fmt::ptr(diagValue));
+                }
+            }
+
+            CCharEntity* PChar = nullptr;
+            if (diagEntry != m_charList.end())
+            {
+                PChar = static_cast<CCharEntity*>(diagEntry->second);
+            }
+
             ++charTargIdIter;
 
             if (charTargIdIter == m_charTargIds.end())
