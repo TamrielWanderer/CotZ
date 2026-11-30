@@ -36,7 +36,7 @@ commandObj.onTrigger = function(player)
     local startLevel = player:getCharVar(config.var.START_LEVEL)
 
     player:printToPlayer(string.format('Rogue status: active on %s, run seed %08X.', xi.jobName[job][2], player:getCharVar(config.var.SEED)), channel)
-    player:printToPlayer(string.format('Levels gained this run: %d', player:getJobLevel(job) - startLevel), channel)
+    player:printToPlayer(string.format('Levels gained this run: %d. Experience bonus: +%d%%.', player:getJobLevel(job) - startLevel, run.expBonus(player)), channel)
     player:printToPlayer(string.format('Rogue Shards: %d banked, %d unbanked', shards, player:getCharVar(config.var.RUN_SHARDS)), channel)
 end
 

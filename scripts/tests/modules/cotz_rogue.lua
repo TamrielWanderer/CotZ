@@ -4,8 +4,9 @@
 --
 -- See: modules/cotz_rogue/
 -----------------------------------
-local rng = require('modules/cotz_rogue/lua/core/rng')
-local run = require('modules/cotz_rogue/lua/core/run')
+local rng  = require('modules/cotz_rogue/lua/core/rng')
+local run  = require('modules/cotz_rogue/lua/core/run')
+local bond = require('modules/cotz_rogue/lua/trust/bond')
 
 describe('Module: cotz_rogue', function()
     describe('rng.hash', function()
@@ -109,6 +110,45 @@ describe('Module: cotz_rogue', function()
 
             assert(counts[xi.job.MNK] > counts[xi.job.WAR] * 20,
                 string.format('level 1 job picked first %d times, level 99 job %d times', counts[xi.job.MNK], counts[xi.job.WAR]))
+        end)
+    end)
+
+    describe('experience bonus', function()
+        it('starts at the base bonus', function()
+            assert(run.bonusFor(10, 10, 10) == 50, 'no levels gained, no gap')
+        end)
+
+        it('adds a streak step every five levels and stops at the cap', function()
+            assert(run.bonusFor(14, 10, 14) == 50, 'four levels gained')
+            assert(run.bonusFor(15, 10, 15) == 60, 'five levels gained')
+            assert(run.bonusFor(99, 1, 99) == 150, 'streak is capped at 100')
+        end)
+
+        it('adds catch-up for a job below the highest job', function()
+            assert(run.bonusFor(1, 1, 99) == 100, 'largest gap gives the full catch-up')
+            assert(run.bonusFor(50, 50, 99) == 75, 'half the gap gives half')
+        end)
+
+        it('never goes below the base when the level dropped', function()
+            assert(run.bonusFor(8, 10, 8) == 50, 'level below the start level')
+        end)
+    end)
+
+    describe('trust bonds', function()
+        it('turns bond experience into a level', function()
+            assert(bond.levelFromExp(0) == 1, 'no experience')
+            assert(bond.levelFromExp(399) == 1, 'just below level 2')
+            assert(bond.levelFromExp(400) == 2, 'level 2')
+            assert(bond.levelFromExp(bond.expForLevel(50)) == 50, 'level 50')
+            assert(bond.levelFromExp(100000000) == 50, 'capped at the maximum level')
+        end)
+
+        it('gives modifiers by role', function()
+            local tank  = bond.modsFor(xi.job.PLD, 50)
+            local melee = bond.modsFor(xi.job.WAR, 10)
+
+            assert(tank[xi.mod.HPP] == 50 and tank[xi.mod.DEFP] == 25, 'tank at level 50')
+            assert(melee[xi.mod.ATTP] == 6 and melee[xi.mod.ACC] == 10 and melee[xi.mod.HPP] == 4, 'unlisted job is melee')
         end)
     end)
 end)
