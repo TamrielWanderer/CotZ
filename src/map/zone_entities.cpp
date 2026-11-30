@@ -922,6 +922,22 @@ void CZoneEntities::syncSpawnListWithGrid(CCharEntity*                     PChar
     {
         auto* entity = spawnList[id];
         spawnList.erase(id);
+
+        // A released trust can already be destroyed while it is still in this list. The despawn
+        // packet is built from the entity, so only send it for a trust the zone still holds.
+        if (objtype == TYPE_TRUST)
+        {
+            const bool alive = std::ranges::any_of(m_trustList, [&](const auto& pair)
+                                                   {
+                                                       return pair.second == entity;
+                                                   });
+
+            if (!alive)
+            {
+                continue;
+            }
+        }
+
         PChar->updateEntityPacket(entity, ENTITY_DESPAWN, UPDATE_NONE);
     }
 

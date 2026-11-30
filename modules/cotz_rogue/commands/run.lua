@@ -5,6 +5,7 @@
 require('modules/module_utils')
 local config = require('modules/cotz_rogue/lua/core/config')
 local run    = require('modules/cotz_rogue/lua/core/run')
+local boons  = require('modules/cotz_rogue/lua/random/boons')
 -----------------------------------
 ---@type TCommand
 local commandObj = {}
@@ -38,6 +39,7 @@ commandObj.onTrigger = function(player)
     player:printToPlayer(string.format('Rogue status: active on %s, run seed %08X.', xi.jobName[job][2], player:getCharVar(config.var.SEED)), channel)
     player:printToPlayer(string.format('Levels gained this run: %d. Experience bonus: +%d%%.', player:getJobLevel(job) - startLevel, run.expBonus(player)), channel)
     player:printToPlayer(string.format('Rogue Shards: %d banked, %d unbanked', shards, player:getCharVar(config.var.RUN_SHARDS)), channel)
+    player:printToPlayer(string.format('Boon drafts waiting: %d (!boon). Trust bonds: !bond.', boons.available(player)), channel)
 end
 
 xi.module.registerCommand('run', commandObj)

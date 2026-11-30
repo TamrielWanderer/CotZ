@@ -1,24 +1,30 @@
 -----------------------------------
--- CotZ Rogue: run state, job offers, experience bonus and Rogue Shards
+-- CotZ Rogue: the run itself
+--
+-- Job offers, the experience bonus, the modifiers a run gives, Rogue Shards, and
+-- starting and ending a run.
 -----------------------------------
 local config    = require('modules/cotz_rogue/lua/core/config')
 local rng       = require('modules/cotz_rogue/lua/core/rng')
+local state     = require('modules/cotz_rogue/lua/core/state')
 local bond      = require('modules/cotz_rogue/lua/trust/bond')
+local boons     = require('modules/cotz_rogue/lua/random/boons')
+local affixes   = require('modules/cotz_rogue/lua/random/affixes')
+local loot      = require('modules/cotz_rogue/lua/random/loot')
+local champions = require('modules/cotz_rogue/lua/random/champions')
+local scaling   = require('modules/cotz_rogue/lua/solo/scaling')
 local trustPool = require('modules/cotz_rogue/lua/data/trust_pool')
 -----------------------------------
 local run = {}
 
 local channel = xi.msg.channel.SYSTEM_3
 
--- The world seed is a function of the JST day, so every map process agrees on it
--- without storing anything. It changes at JST midnight.
-run.worldSeed = function()
-    return rng.hash(config.serverSalt, 'world', JstMidnight())
-end
+-- Modifiers this module has added to each character, by character id, as { [xi.mod.*] = amount }.
+-- A character's modifiers are lost when it changes zone, so the entry is dropped on zone in.
+local appliedMods = {}
 
-run.isActive = function(player)
-    return player:getCharVar(config.var.ACTIVE) == 1
-end
+run.worldSeed = state.worldSeed
+run.isActive  = state.isActive
 
 -----------------------------------
 -- Job offer
@@ -70,14 +76,14 @@ end
 -- Today's offer for this player. The same until the daily reset, so talking to the
 -- Run Moogle again does not reroll it.
 run.todaysOffer = function(player)
-    return run.jobOffer(player, rng.hash(run.worldSeed(), player:getID(), 'offer'))
+    return run.jobOffer(player, rng.hash(state.worldSeed(), player:getID(), 'offer'))
 end
 
 -----------------------------------
--- Experience bonus
+-- Experience bonus and modifiers
 -----------------------------------
 
--- Bonus percent for a run job at this level.
+-- Bonus percent for a run job at this level, before boons and zone affixes.
 -- startLevel: level of the job when the run started. highestLevel: the character's highest job.
 run.bonusFor = function(level, startLevel, highestLevel)
     local settings = config.expBonus
@@ -88,12 +94,9 @@ run.bonusFor = function(level, startLevel, highestLevel)
     return settings.base + streak + catchUp
 end
 
--- The bonus this player should have right now. Zero unless a run is active on the run job.
+-- The experience bonus this player has right now. Zero unless a run is active on the run job.
 run.expBonus = function(player)
-    if
-        not run.isActive(player) or
-        player:getMainJob() ~= player:getCharVar(config.var.JOB)
-    then
+    if not state.onRunJob(player) then
         return 0
     end
 
@@ -102,41 +105,78 @@ run.expBonus = function(player)
         highestLevel = math.max(highestLevel, player:getJobLevel(job))
     end
 
-    return run.bonusFor(player:getMainLvl(), player:getCharVar(config.var.START_LEVEL), highestLevel)
+    local _, boonExp = boons.totals(player)
+
+    return run.bonusFor(player:getMainLvl(), player:getCharVar(config.var.START_LEVEL), highestLevel) +
+        boonExp +
+        (affixes.current(player).exp or 0)
 end
 
--- Brings the player's experience and capacity point modifiers in line with run.expBonus.
--- Modifiers do not survive zoning, and neither does the local variable that tracks them.
-run.refreshBonus = function(player)
-    local applied = player:getLocalVar(config.localVar.BONUS)
-    local target  = run.expBonus(player)
+-- Every modifier the module wants on the player right now.
+run.targetMods = function(player)
+    local target = {}
 
-    if applied == target then
-        return
+    if state.onRunJob(player) then
+        local bonus = run.expBonus(player)
+
+        target[xi.mod.EXP_BONUS]      = bonus
+        target[xi.mod.CAPACITY_BONUS] = bonus
+
+        for _, mods in ipairs({ boons.totals(player), affixes.current(player).mods }) do
+            for mod, amount in pairs(mods) do
+                target[mod] = (target[mod] or 0) + amount
+            end
+        end
     end
 
-    player:delMod(xi.mod.EXP_BONUS, applied)
-    player:delMod(xi.mod.CAPACITY_BONUS, applied)
-    player:addMod(xi.mod.EXP_BONUS, target)
-    player:addMod(xi.mod.CAPACITY_BONUS, target)
-    player:setLocalVar(config.localVar.BONUS, target)
+    for mod, amount in pairs(scaling.mods(player)) do
+        target[mod] = (target[mod] or 0) + amount
+    end
+
+    return target
+end
+
+-- Brings the player's modifiers in line with run.targetMods, changing only what differs.
+run.refreshMods = function(player)
+    local playerId = player:getID()
+    local applied  = appliedMods[playerId] or {}
+    local target   = run.targetMods(player)
+
+    for mod, amount in pairs(applied) do
+        if target[mod] ~= amount then
+            player:delMod(mod, amount)
+        end
+    end
+
+    for mod, amount in pairs(target) do
+        if applied[mod] ~= amount then
+            player:addMod(mod, amount)
+        end
+    end
+
+    appliedMods[playerId] = target
+end
+
+-- Forgets what was applied. Called on zone in, when the character object is new.
+run.resetMods = function(player)
+    appliedMods[player:getID()] = nil
 end
 
 -----------------------------------
--- Experience listener: Rogue Shards and trust bond experience
+-- Listeners
 -----------------------------------
 
 -- Listeners belong to the character object, which is rebuilt on every zone, so this
 -- is called on each zone in and when a first run starts.
-run.attachListener = function(player)
+run.attachListeners = function(player)
     player:removeListener('COTZ_ROGUE_EXP')
     player:addListener('EXPERIENCE_POINTS', 'COTZ_ROGUE_EXP', function(playerArg, mob, exp)
         if exp <= 0 then
             return
         end
 
-        if run.expBonus(playerArg) > 0 then
-            local shards = math.max(math.floor(exp / config.shards.expPerShard), 1)
+        if state.onRunJob(playerArg) then
+            local shards = math.max(math.floor(exp / config.shards.expPerShard), 1) * (affixes.current(playerArg).shards or 1)
 
             playerArg:setCharVar(config.var.RUN_SHARDS, playerArg:getCharVar(config.var.RUN_SHARDS) + shards)
         end
@@ -152,6 +192,66 @@ run.attachListener = function(player)
             end
         end
     end)
+
+    -- Fires on the claiming character once for each party member, with that member.
+    player:removeListener('COTZ_ROGUE_KILL')
+    player:addListener('DEFEATED_MOB', 'COTZ_ROGUE_KILL', function(mob, member, optParams)
+        if not state.onRunJob(member) then
+            return
+        end
+
+        local kills = member:getCharVar(config.var.KILLS) + 1
+
+        member:setCharVar(config.var.KILLS, kills)
+
+        if mob:getLocalVar(config.localVar.CHAMPION) == 1 then
+            champions.reward(member, mob)
+            return
+        end
+
+        local generator = state.generator(member, 'loot', kills)
+        local chance    = config.loot.chance * (affixes.current(member).loot or 1)
+
+        if generator:int(1, 100) <= chance then
+            loot.grant(member, mob:getMainLvl(), generator)
+        end
+    end)
+
+    player:removeListener('COTZ_ROGUE_ENGAGE')
+    player:addListener('ENGAGE', 'COTZ_ROGUE_ENGAGE', function(playerArg, target)
+        if state.onRunJob(playerArg) then
+            champions.onEngage(playerArg, target)
+        end
+    end)
+
+    -- Every few seconds: keep the main job locked and the modifiers current. This is what
+    -- notices a job change in the Mog House, entering a battlefield or a change of party size.
+    player:removeListener('COTZ_ROGUE_TICK')
+    player:addListener('EFFECTS_TICK', 'COTZ_ROGUE_TICK', function(playerArg)
+        local job = playerArg:getCharVar(config.var.JOB)
+
+        if state.isActive(playerArg) and playerArg:getMainJob() ~= job then
+            playerArg:changeJob(job)
+            playerArg:printToPlayer(string.format('Your rogue run is locked to %s. Your main job has been changed back.', xi.jobName[job][2]), channel)
+        end
+
+        run.refreshMods(playerArg)
+    end)
+end
+
+-- Tells the player the affix of the zone, once per zone in.
+run.announceAffix = function(player)
+    if
+        not state.onRunJob(player) or
+        player:getLocalVar(config.localVar.AFFIX) ~= 0
+    then
+        return
+    end
+
+    local affix = affixes.current(player)
+
+    player:setLocalVar(config.localVar.AFFIX, 1)
+    player:printToPlayer(string.format('Zone affix today: %s (%s).', affix.name, affix.text), channel)
 end
 
 -----------------------------------
@@ -160,24 +260,26 @@ end
 
 -- Starts a run on one of the offered jobs. The caller checks that a run may start.
 run.start = function(player, job)
-    local seed      = rng.hash(run.worldSeed(), player:getID(), 'run', GetSystemTime()) % 0x80000000
-    local generator = rng.new(rng.hash(seed, 'trusts'))
+    local seed = rng.hash(state.worldSeed(), player:getID(), 'run', GetSystemTime()) % 0x80000000
 
     if player:getMainJob() ~= job then
         player:changeJob(job)
     end
 
+    boons.clear(player)
     player:setCharVar(config.var.ACTIVE, 1)
     player:setCharVar(config.var.ENTERED, 1)
     player:setCharVar(config.var.JOB, job)
     player:setCharVar(config.var.SEED, seed)
     player:setCharVar(config.var.START_LEVEL, player:getMainLvl())
     player:setCharVar(config.var.RUN_SHARDS, 0)
+    player:setCharVar(config.var.KILLS, 0)
 
     -- Starter trusts, then random ones drawn from every trust that is not a starter.
     -- A trust the character already has is left alone and is not redrawn.
-    local granted = {}
-    local pool    = {}
+    local generator = state.generator(player, 'trusts', 0)
+    local granted   = {}
+    local pool      = {}
 
     for _, spellId in ipairs(config.trustGrant.starters) do
         table.insert(granted, spellId)
@@ -199,11 +301,20 @@ run.start = function(player, job)
         end
     end
 
-    run.attachListener(player)
-    run.refreshBonus(player)
+    -- Starter kit, as far as the inventory has room.
+    local kit = config.kits[state.generator(player, 'kit', 0):int(1, #config.kits)]
+
+    for _, item in ipairs(kit.items) do
+        player:addItem(item[1], item[2])
+    end
+
+    run.attachListeners(player)
+    run.refreshMods(player)
 
     player:printToPlayer(string.format('Your rogue run begins as %s. Experience bonus: +%d%%.', xi.jobName[job][2], run.expBonus(player)), channel)
+    player:printToPlayer(string.format('Starter kit: %s. You have a boon draft waiting: use !boon.', kit.name), channel)
     player:printToPlayer('The run lasts until you fall. Your main job is locked, your support job is not.', channel)
+    run.announceAffix(player)
 end
 
 -- Ends the run. Called when the character dies.
@@ -212,8 +323,10 @@ run.finish = function(player)
 
     player:setCharVar(config.var.ACTIVE, 0)
     player:setCharVar(config.var.RUN_SHARDS, 0)
+    player:setCharVar(config.var.KILLS, 0)
     player:setCharVar(config.var.LOCKOUT, 1, JstMidnight())
-    run.refreshBonus(player)
+    boons.clear(player)
+    run.refreshMods(player)
 
     player:printToPlayer('Your rogue run has ended. You return to normal play.', channel)
     player:printToPlayer(string.format('Unbanked Rogue Shards lost: %d. A new run can start after the daily reset.', lost), channel)

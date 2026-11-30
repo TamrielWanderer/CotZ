@@ -22,13 +22,18 @@ local config =
         ENTERED     = '[RL]Entered',    -- 1 once the character has started a first run
         TRUST_SLOTS = '[RL]TrustSlots', -- Extra trust slots bought with Rogue Shards, 0 to 2
         BOND        = '[RL]Bond',       -- Prefix. [RL]Bond<spell id> holds a trust's total bond experience
+        BOON         = '[RL]Boon',        -- Prefix. [RL]Boon<index> holds how many times a boon was taken this run
+        DRAFTS_TAKEN = '[RL]DraftsTaken', -- Boon drafts used this run
+        DRAFTS_BONUS = '[RL]DraftsBonus', -- Extra boon drafts earned this run, from champions
+        KILLS        = '[RL]Kills',       -- Kills this run. Feeds the loot and champion rolls
     },
 
     -- Local variables. These last until the character or trust leaves the zone.
     localVar =
     {
-        BONUS = '[RL]Bonus', -- Experience bonus percent currently applied to the player
-        BOND  = '[RL]Bond',  -- Bond level already applied to a trust
+        BOND     = '[RL]Bond',     -- Bond level already applied to a trust
+        CHAMPION = '[RL]Champion', -- On a monster: 1 champion, 2 rolled and not a champion
+        AFFIX    = '[RL]Affix',    -- Zone affix already announced to the player in this zone
     },
 
     -- Job offer at the start of a run.
@@ -96,6 +101,168 @@ local config =
             ranged  = { [xi.mod.RATTP] = 0.6, [xi.mod.RACC] = 1.0, [xi.mod.HPP] = 0.4 },
             caster  = { [xi.mod.MATT] = 0.6, [xi.mod.MACC] = 1.0, [xi.mod.MPP] = 0.6, [xi.mod.HPP] = 0.3 },
             support = { [xi.mod.MPP] = 1.0, [xi.mod.MACC] = 0.6, [xi.mod.HPP] = 0.5 },
+        },
+
+        -- Ascension. A trust reaches tier II and III at these bond levels, is renamed when
+        -- called, and gains the modifiers of every tier it has reached.
+        tiers =
+        {
+            { level = 20, suffix = 'II',  mods = { [xi.mod.REGEN] = 3, [xi.mod.REFRESH] = 1 } },
+            { level = 40, suffix = 'III', mods = { [xi.mod.DMG] = -1000, [xi.mod.STORETP] = 10 } },
+        },
+
+        -- Milestones. Extra modifiers by role once a bond level is reached.
+        milestones =
+        {
+            {
+                level = 10,
+                mods  =
+                {
+                    tank    = { [xi.mod.ENMITY] = 10 },
+                    healer  = { [xi.mod.CURE_POTENCY] = 5 },
+                    melee   = { [xi.mod.DOUBLE_ATTACK] = 3 },
+                    ranged  = { [xi.mod.CRITHITRATE] = 3 },
+                    caster  = { [xi.mod.MACC] = 10 },
+                    support = { [xi.mod.REFRESH] = 1 },
+                },
+            },
+            {
+                level = 30,
+                mods  =
+                {
+                    tank    = { [xi.mod.DMG] = -1000 },
+                    healer  = { [xi.mod.REFRESH] = 2 },
+                    melee   = { [xi.mod.STORETP] = 10 },
+                    ranged  = { [xi.mod.STORETP] = 10 },
+                    caster  = { [xi.mod.MATT] = 15 },
+                    support = { [xi.mod.DMG] = -1000 },
+                },
+            },
+        },
+    },
+
+    -- Boons. One of three is picked at each draft and lasts until the run ends.
+    -- mods are added per time the boon is taken. exp is extra experience bonus percent.
+    drafts =
+    {
+        choices   = 3,
+        levelsPer = 5, -- A draft every this many levels gained in the run, plus one at the start
+    },
+
+    boons =
+    {
+        { name = 'Vigor',      text = 'HP +10%',            mods = { [xi.mod.HPP] = 10 } },
+        { name = 'Clarity',    text = 'MP +10%',            mods = { [xi.mod.MPP] = 10 } },
+        { name = 'Might',      text = 'Attack +8%',         mods = { [xi.mod.ATTP] = 8, [xi.mod.RATTP] = 8 } },
+        { name = 'Focus',      text = 'Accuracy +15',       mods = { [xi.mod.ACC] = 15, [xi.mod.RACC] = 15 } },
+        { name = 'Insight',    text = 'Magic +8',           mods = { [xi.mod.MATT] = 8, [xi.mod.MACC] = 8 } },
+        { name = 'Guard',      text = 'Defense +10%',       mods = { [xi.mod.DEFP] = 10 } },
+        { name = 'Evasion',    text = 'Evasion +15',        mods = { [xi.mod.EVA] = 15 } },
+        { name = 'Regrowth',   text = 'Regen +2',           mods = { [xi.mod.REGEN] = 2 } },
+        { name = 'Wellspring', text = 'Refresh +1',         mods = { [xi.mod.REFRESH] = 1 } },
+        { name = 'Flurry',     text = 'Double Attack +3%',  mods = { [xi.mod.DOUBLE_ATTACK] = 3 } },
+        { name = 'Precision',  text = 'Critical +3%',       mods = { [xi.mod.CRITHITRATE] = 3 } },
+        { name = 'Momentum',   text = 'Store TP +5',        mods = { [xi.mod.STORETP] = 5 } },
+        { name = 'Fortune',    text = 'Treasure Hunter +1', mods = { [xi.mod.TREASURE_HUNTER] = 1 } },
+        { name = 'Scholar',    text = 'Experience +10%',    mods = {}, exp = 10 },
+    },
+
+    -- Zone affixes. Each zone has one per day, from the world seed. They act on the rogue
+    -- character only, so other players in the zone are not affected.
+    -- exp: extra experience bonus percent. shards and loot: multipliers.
+    affixes =
+    {
+        { name = 'Calm',       text = 'no effect',                     mods = {} },
+        { name = 'Bountiful',  text = 'experience +25%',               mods = {}, exp = 25 },
+        { name = 'Glittering', text = 'Rogue Shards x2',               mods = {}, shards = 2 },
+        { name = 'Lucky',      text = 'loot chance x2',                mods = {}, loot = 2 },
+        { name = 'Vital',      text = 'HP +10%, Regen +2',             mods = { [xi.mod.HPP] = 10, [xi.mod.REGEN] = 2 } },
+        { name = 'Arcane',     text = 'magic attack and accuracy +10', mods = { [xi.mod.MATT] = 10, [xi.mod.MACC] = 10 } },
+        { name = 'Fierce',     text = 'attack +10%, defense -10%',     mods = { [xi.mod.ATTP] = 10, [xi.mod.RATTP] = 10, [xi.mod.DEFP] = -10 } },
+        { name = 'Heavy',      text = 'defense +15%, evasion -15',     mods = { [xi.mod.DEFP] = 15, [xi.mod.EVA] = -15 } },
+        { name = 'Thin Air',   text = 'MP -15%, experience +30%',      mods = { [xi.mod.MPP] = -15 }, exp = 30 },
+        { name = 'Frail',      text = 'HP -15%, Rogue Shards x3',      mods = { [xi.mod.HPP] = -15 }, shards = 3 },
+    },
+
+    -- Randomized loot, given straight to the rogue character on a kill.
+    loot =
+    {
+        chance      = 3,  -- Percent per kill that gives experience
+        maxAugments = 3,
+
+        -- Augment ids from sql/augments.sql. An augment value of n shows as +(n + 1).
+        -- perLevel sets the largest value at a level: floor(level * perLevel), at most 31.
+        augments =
+        {
+            { id = 1,   perLevel = 0.30 }, -- HP
+            { id = 9,   perLevel = 0.30 }, -- MP
+            { id = 23,  perLevel = 0.10 }, -- Accuracy
+            { id = 25,  perLevel = 0.10 }, -- Attack
+            { id = 31,  perLevel = 0.10 }, -- Evasion
+            { id = 33,  perLevel = 0.10 }, -- DEF
+            { id = 35,  perLevel = 0.10 }, -- Magic Accuracy
+            { id = 133, perLevel = 0.06 }, -- Magic Attack Bonus
+            { id = 512, perLevel = 0.06 }, -- STR
+            { id = 513, perLevel = 0.06 }, -- DEX
+            { id = 514, perLevel = 0.06 }, -- VIT
+            { id = 515, perLevel = 0.06 }, -- AGI
+            { id = 516, perLevel = 0.06 }, -- INT
+            { id = 517, perLevel = 0.06 }, -- MND
+            { id = 518, perLevel = 0.06 }, -- CHR
+        },
+    },
+
+    -- Starter kits. One is given at random when a run starts.
+    kits =
+    {
+        { name = 'Survivor', items = { { xi.item.HI_POTION, 6 }, { xi.item.SCROLL_OF_INSTANT_RERAISE, 1 } } },
+        { name = 'Scholar',  items = { { xi.item.ETHER, 6 }, { xi.item.FLASK_OF_ECHO_DROPS, 3 } } },
+        { name = 'Wanderer', items = { { xi.item.REMEDY, 3 }, { xi.item.MEAT_MITHKABOB, 3 }, { xi.item.SCROLL_OF_INSTANT_WARP, 1 } } },
+    },
+
+    -- Champions. A monster the rogue character engages can turn into one.
+    champion =
+    {
+        chance      = 4,   -- Percent per monster engaged at full HP
+        mods        = { [xi.mod.HPP] = 150, [xi.mod.ATTP] = 25, [xi.mod.DEFP] = 25, [xi.mod.MATT] = 25 },
+        shards      = 25,
+        trustChance = 20,  -- Percent chance to learn a random trust the character does not have
+    },
+
+    -- Solo scaling for characters that have entered rogue mode. When the party is smaller than
+    -- the content expects, the character and its trusts take less damage and deal more.
+    -- With deficit = expected size / party size:
+    --   damage taken is divided by sqrt(deficit), attack is multiplied by sqrt(deficit).
+    solo =
+    {
+        maxDamageCut   = 60,  -- Percent, upper limit of the damage reduction
+        maxAttackBoost = 150, -- Percent, upper limit of the attack bonus
+
+        -- Expected party size by zone, for content without a battlefield.
+        expectedByZone =
+        {
+            [xi.zone.DYNAMIS_SAN_DORIA]       = 18,
+            [xi.zone.DYNAMIS_BASTOK]          = 18,
+            [xi.zone.DYNAMIS_WINDURST]        = 18,
+            [xi.zone.DYNAMIS_JEUNO]           = 18,
+            [xi.zone.DYNAMIS_BEAUCEDINE]      = 18,
+            [xi.zone.DYNAMIS_XARCABARD]       = 18,
+            [xi.zone.DYNAMIS_VALKURM]         = 18,
+            [xi.zone.DYNAMIS_BUBURIMU]        = 18,
+            [xi.zone.DYNAMIS_QUFIM]           = 18,
+            [xi.zone.DYNAMIS_TAVNAZIA]        = 18,
+            [xi.zone.APOLLYON]                = 18,
+            [xi.zone.TEMENOS]                 = 18,
+            [xi.zone.RUAUN_GARDENS]           = 18,
+            [xi.zone.VELUGANNON_PALACE]       = 18,
+            [xi.zone.THE_SHRINE_OF_RUAVITAU]  = 18,
+            [xi.zone.ALTAIEU]                 = 18,
+            [xi.zone.GRAND_PALACE_OF_HUXZOI]  = 18,
+            [xi.zone.THE_GARDEN_OF_RUHMET]    = 18,
+            [xi.zone.HAZHALM_TESTING_GROUNDS] = 18,
+            [xi.zone.ARRAPAGO_REMNANTS]       = 6,
+            [xi.zone.BHAFLAU_REMNANTS]        = 6,
+            [xi.zone.ZHAYOLM_REMNANTS]        = 6,
         },
     },
 

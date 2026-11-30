@@ -4,9 +4,13 @@
 --
 -- See: modules/cotz_rogue/
 -----------------------------------
-local rng  = require('modules/cotz_rogue/lua/core/rng')
-local run  = require('modules/cotz_rogue/lua/core/run')
-local bond = require('modules/cotz_rogue/lua/trust/bond')
+local rng     = require('modules/cotz_rogue/lua/core/rng')
+local run     = require('modules/cotz_rogue/lua/core/run')
+local bond    = require('modules/cotz_rogue/lua/trust/bond')
+local boons   = require('modules/cotz_rogue/lua/random/boons')
+local affixes = require('modules/cotz_rogue/lua/random/affixes')
+local loot    = require('modules/cotz_rogue/lua/random/loot')
+local scaling = require('modules/cotz_rogue/lua/solo/scaling')
 
 describe('Module: cotz_rogue', function()
     describe('rng.hash', function()
@@ -149,6 +153,96 @@ describe('Module: cotz_rogue', function()
 
             assert(tank[xi.mod.HPP] == 50 and tank[xi.mod.DEFP] == 25, 'tank at level 50')
             assert(melee[xi.mod.ATTP] == 6 and melee[xi.mod.ACC] == 10 and melee[xi.mod.HPP] == 4, 'unlisted job is melee')
+        end)
+
+        it('reaches ascension tiers at the tier levels', function()
+            assert(bond.tierFor(19) == 1, 'below tier II')
+            assert(bond.tierFor(20) == 2, 'tier II')
+            assert(bond.tierFor(40) == 3, 'tier III')
+        end)
+
+        it('adds milestone and tier modifiers on top of the role bonus', function()
+            local tank = bond.modsFor(xi.job.PLD, 40)
+
+            assert(tank[xi.mod.ENMITY] == 10, 'level 10 milestone')
+            assert(tank[xi.mod.DMG] == -2000, 'level 30 milestone and tier III both cut damage')
+            assert(tank[xi.mod.REGEN] == 3, 'tier II')
+        end)
+    end)
+
+    describe('boon drafts', function()
+        it('gives one draft at the start and one every five levels', function()
+            assert(boons.draftsForLevels(0) == 1, 'start')
+            assert(boons.draftsForLevels(4) == 1, 'four levels')
+            assert(boons.draftsForLevels(10) == 3, 'ten levels')
+        end)
+
+        it('offers three different boons and repeats for the same seed', function()
+            local first  = boons.pick(rng.new(77))
+            local second = boons.pick(rng.new(77))
+
+            assert(#first == 3, 'three choices')
+            assert(first[1] ~= first[2] and first[1] ~= first[3] and first[2] ~= first[3], 'choices repeat')
+            assert(first[1] == second[1] and first[2] == second[2] and first[3] == second[3], 'same seed, same draft')
+        end)
+    end)
+
+    describe('zone affixes', function()
+        it('gives a zone the same affix all day and varies across zones', function()
+            local names = {}
+
+            for zoneId = 1, 60 do
+                assert(affixes.pick(1234, zoneId) == affixes.pick(1234, zoneId), 'affix is not stable')
+                names[affixes.pick(1234, zoneId).name] = true
+            end
+
+            local count = 0
+            for _ in pairs(names) do
+                count = count + 1
+            end
+
+            assert(count >= 5, string.format('only %d different affixes across 60 zones', count))
+        end)
+    end)
+
+    describe('loot', function()
+        it('maps levels to bands', function()
+            assert(loot.bandFor(1) == 1 and loot.bandFor(10) == 1, 'band 1')
+            assert(loot.bandFor(11) == 2, 'band 2')
+            assert(loot.bandFor(99) == 10 and loot.bandFor(150) == 10, 'band 10')
+        end)
+
+        it('rolls one to three different augments inside the value range', function()
+            for seed = 1, 200 do
+                local augments = loot.rollAugments(75, rng.new(seed))
+                local seen     = {}
+
+                assert(#augments >= 1 and #augments <= 3, 'augment count')
+
+                for _, augment in ipairs(augments) do
+                    assert(not seen[augment.id], 'augment repeats')
+                    assert(augment.value >= 0 and augment.value <= 31, 'augment value')
+                    seen[augment.id] = true
+                end
+            end
+        end)
+    end)
+
+    describe('solo scaling', function()
+        it('does nothing for a full party', function()
+            local damageCut, attackBoost = scaling.factorFor(6, 6)
+
+            assert(damageCut == 0 and attackBoost == 0, 'full party')
+        end)
+
+        it('scales with the square root of the deficit and stops at the caps', function()
+            local damageCut, attackBoost = scaling.factorFor(18, 6)
+
+            assert(damageCut == 42 and attackBoost == 73, 'six in content for eighteen')
+
+            damageCut, attackBoost = scaling.factorFor(18, 1)
+
+            assert(damageCut == 60 and attackBoost == 150, 'capped')
         end)
     end)
 end)

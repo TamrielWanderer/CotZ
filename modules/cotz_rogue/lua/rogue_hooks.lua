@@ -6,9 +6,11 @@
 require('modules/module_utils')
 require('scripts/globals/player')
 require('scripts/globals/trust')
-local config = require('modules/cotz_rogue/lua/core/config')
-local run    = require('modules/cotz_rogue/lua/core/run')
-local bond   = require('modules/cotz_rogue/lua/trust/bond')
+local config  = require('modules/cotz_rogue/lua/core/config')
+local run     = require('modules/cotz_rogue/lua/core/run')
+local bond    = require('modules/cotz_rogue/lua/trust/bond')
+local boons   = require('modules/cotz_rogue/lua/random/boons')
+local scaling = require('modules/cotz_rogue/lua/solo/scaling')
 -----------------------------------
 local m = Module:new('cotz_rogue')
 
@@ -20,22 +22,13 @@ m:addOverride('xi.player.onGameIn', function(player, firstLogin, zoning)
         return
     end
 
-    run.attachListener(player)
-    run.refreshBonus(player)
+    run.resetMods(player)
+    run.attachListeners(player)
+    run.refreshMods(player)
 
-    if not run.isActive(player) then
-        return
-    end
-
-    -- The main job is locked for the run. Put it back once the character has finished loading in.
+    -- Once the character has finished loading in, so the line is not lost.
     player:timer(5000, function(playerArg)
-        local job = playerArg:getCharVar(config.var.JOB)
-
-        if run.isActive(playerArg) and playerArg:getMainJob() ~= job then
-            playerArg:changeJob(job)
-            run.refreshBonus(playerArg)
-            playerArg:printToPlayer(string.format('Your rogue run is locked to %s. Your main job has been changed back.', xi.jobName[job][2]), xi.msg.channel.SYSTEM_3)
-        end
+        run.announceAffix(playerArg)
     end)
 end)
 
@@ -47,14 +40,18 @@ m:addOverride('xi.player.onPlayerDeath', function(player)
     end
 end)
 
--- The streak part of the bonus grows with levels gained.
+-- The streak part of the bonus grows with levels gained, and every few levels bring a boon draft.
 m:addOverride('xi.player.onPlayerLevelUp', function(player)
     super(player)
 
-    run.refreshBonus(player)
+    run.refreshMods(player)
+
+    if boons.available(player) > 0 then
+        player:printToPlayer('You have a boon draft waiting: use !boon.', xi.msg.channel.SYSTEM_3)
+    end
 end)
 
--- Bond bonuses, for characters that have entered rogue mode at least once.
+-- Bond bonuses and solo scaling, for characters that have entered rogue mode at least once.
 m:addOverride('xi.trust.spawn', function(caster, spell)
     local result = super(caster, spell)
 
@@ -67,7 +64,7 @@ m:addOverride('xi.trust.spawn', function(caster, spell)
             member:getObjType() == xi.objType.TRUST and
             member:getTrustID() == spell:getID()
         then
-            bond.apply(caster, member)
+            bond.apply(caster, member, scaling.mods(caster))
         end
     end
 
