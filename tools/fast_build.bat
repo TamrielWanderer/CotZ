@@ -42,11 +42,20 @@ if not exist "build\build.ninja" set "ARGS="
 echo Started at %TIME%
 %PY% tools\build.py %ARGS% %*
 set "RESULT=%ERRORLEVEL%"
+
+rem On failure, run the failed steps once more and keep their output in a file, so the
+rem error can be read later without copying it from this window.
+if not "%RESULT%"=="0" if exist "build" (
+    echo.
+    echo Saving the error to build\last_build_error.log
+    %PY% tools\build.py --build-only %* > "build\last_build_error.log" 2>&1
+)
+
 popd
 
 if not "%RESULT%"=="0" (
     echo.
-    echo Build FAILED with code %RESULT%.
+    echo Build FAILED with code %RESULT%. The error is in build\last_build_error.log
     pause
     exit /b %RESULT%
 )
