@@ -1931,6 +1931,12 @@ auto CZoneEntities::trustTick(CTrustEntity* PTrust, timer::time_point tick) -> T
             if (PChar->SpawnTRUSTList.contains(PTrust->id))
             {
                 PChar->SpawnTRUSTList.erase(PTrust->id);
+
+                // Seen on a build with MSVC 14.52: the erase leaves the entry in place.
+                if (PChar->SpawnTRUSTList.contains(PTrust->id))
+                {
+                    ShowWarningFmt("CZoneEntities::trustTick: erase did not remove trust {} from the spawn list of {}", PTrust->id, PChar->getName());
+                }
             }
         }
 

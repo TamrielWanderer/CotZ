@@ -37,8 +37,9 @@ Tests are in `scripts/tests/modules/cotz_rogue.lua`.
   offered jobs. Low level jobs are offered more often. The offer is the same until the daily reset.
 - The run gives an experience and capacity point bonus on that job and lasts until the character
   dies. The main job is locked and is changed back within a few seconds, the support job is free.
-- A run starts with a random starter kit and a boon draft. Another draft comes every five levels
-  gained and from every champion. `!boon` opens a draft: pick one of three boons for the run.
+- A run starts with a boon draft. Another draft comes every five levels gained and from every
+  champion. `!boon` opens a draft: pick one of three boons for the run.
+- Each character can take one free starter kit from a Run Moogle, once.
 - Every zone has a daily affix that changes the run there, for better or worse.
 - Kills earn Rogue Shards and can drop equipment with random augments, straight to the inventory.
 - A monster engaged at full HP can turn into a champion: tougher, and worth shards, a draft,

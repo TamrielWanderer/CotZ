@@ -1,7 +1,7 @@
 -----------------------------------
 -- CotZ Rogue: Run Moogle
 --
--- Starts a run, banks Rogue Shards and sells trust slots.
+-- Starts a run, banks Rogue Shards, gives the free starter kit and sells trust slots.
 -- Custom content. The positions in the settings have not been checked in game.
 -----------------------------------
 require('modules/module_utils')
@@ -44,6 +44,19 @@ local onTrigger = function(player, npc)
                 end,
             })
         end
+    end
+
+    if
+        player:getCharVar(config.var.ENTERED) == 1 and
+        player:getCharVar(config.var.KIT_CLAIMED) == 0
+    then
+        table.insert(options,
+        {
+            'Starter kit: 0',
+            function(playerArg)
+                run.claimKit(playerArg)
+            end,
+        })
     end
 
     local slot  = player:getCharVar(config.var.TRUST_SLOTS) + 1

@@ -301,18 +301,11 @@ run.start = function(player, job)
         end
     end
 
-    -- Starter kit, as far as the inventory has room.
-    local kit = config.kits[state.generator(player, 'kit', 0):int(1, #config.kits)]
-
-    for _, item in ipairs(kit.items) do
-        player:addItem(item[1], item[2])
-    end
-
     run.attachListeners(player)
     run.refreshMods(player)
 
     player:printToPlayer(string.format('Your rogue run begins as %s. Experience bonus: +%d%%.', xi.jobName[job][2], run.expBonus(player)), channel)
-    player:printToPlayer(string.format('Starter kit: %s. You have a boon draft waiting: use !boon.', kit.name), channel)
+    player:printToPlayer('You have a boon draft waiting: use !boon.', channel)
     player:printToPlayer('The run lasts until you fall. Your main job is locked, your support job is not.', channel)
     run.announceAffix(player)
 end
@@ -330,6 +323,27 @@ run.finish = function(player)
 
     player:printToPlayer('Your rogue run has ended. You return to normal play.', channel)
     player:printToPlayer(string.format('Unbanked Rogue Shards lost: %d. A new run can start after the daily reset.', lost), channel)
+end
+
+-- Gives the character its free starter kit. Once per character.
+run.claimKit = function(player)
+    if player:getCharVar(config.var.KIT_CLAIMED) ~= 0 then
+        return
+    end
+
+    local kit = config.kits[rng.new(rng.hash(config.serverSalt, 'kit', player:getID())):int(1, #config.kits)]
+
+    if player:getFreeSlotsCount() < #kit.items then
+        player:printToPlayer(string.format('The starter kit needs %d free inventory slots.', #kit.items), channel)
+        return
+    end
+
+    for _, item in ipairs(kit.items) do
+        player:addItem(item[1], item[2])
+    end
+
+    player:setCharVar(config.var.KIT_CLAIMED, 1)
+    player:printToPlayer(string.format('You receive the %s starter kit.', kit.name), channel)
 end
 
 -- Moves the run's shards to the permanent balance.

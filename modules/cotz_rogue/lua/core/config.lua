@@ -26,6 +26,7 @@ local config =
         DRAFTS_TAKEN = '[RL]DraftsTaken', -- Boon drafts used this run
         DRAFTS_BONUS = '[RL]DraftsBonus', -- Extra boon drafts earned this run, from champions
         KILLS        = '[RL]Kills',       -- Kills this run. Feeds the loot and champion rolls
+        KIT_CLAIMED  = '[RL]KitClaimed',  -- 1 once the character has taken its free starter kit
     },
 
     -- Local variables. These last until the character or trust leaves the zone.
@@ -212,7 +213,8 @@ local config =
         },
     },
 
-    -- Starter kits. One is given at random when a run starts.
+    -- Starter kits. Each character can take one from a Run Moogle, once, for free.
+    -- Which kit a character gets is random and fixed for that character.
     kits =
     {
         { name = 'Survivor', items = { { xi.item.HI_POTION, 6 }, { xi.item.SCROLL_OF_INSTANT_RERAISE, 1 } } },
