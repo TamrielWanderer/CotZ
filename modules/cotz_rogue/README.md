@@ -27,7 +27,7 @@ Phases 4 to 7 were checked with unit tests and a simulated run outside the serve
 | `lua/data/loot_pool.lua` | Equipment by level band, for randomized loot |
 | `lua/rogue_hooks.lua` | Hooks into login, death, level up and trust casting |
 | `lua/npc/run_moogle.lua` | The Run Moogle in Bastok Mines, Northern San d'Oria and Port Windurst |
-| `commands/` | `!run` status, `!boon` drafts, `!bond` trust bonds |
+| `commands/` | `!run` status, `!boon` drafts, `!bond` trust bonds, `!movemoogle` for GMs |
 
 Tests are in `scripts/tests/modules/cotz_rogue.lua`.
 

@@ -5,8 +5,9 @@
 -- Custom content. The positions in the settings have not been checked in game.
 -----------------------------------
 require('modules/module_utils')
-local config = require('modules/cotz_rogue/lua/core/config')
-local run    = require('modules/cotz_rogue/lua/core/run')
+local config   = require('modules/cotz_rogue/lua/core/config')
+local run      = require('modules/cotz_rogue/lua/core/run')
+local registry = require('modules/cotz_rogue/lua/npc/moogle_registry')
 -----------------------------------
 local m = Module:new('cotz_rogue_moogle')
 
@@ -103,14 +104,29 @@ for _, moogle in ipairs(config.moogles) do
     m:addOverride(string.format('xi.zones.%s.Zone.onInitialize', moogle.zone), function(zone)
         super(zone)
 
-        zone:insertDynamicEntity({
+        -- A GM can move the moogle with !movemoogle. That position is kept in server variables
+        -- and wins over the one in the settings.
+        local zoneId   = zone:getID()
+        local x        = moogle.x
+        local y        = moogle.y
+        local z        = moogle.z
+        local rotation = moogle.rotation
+
+        if GetServerVariable(registry.varName(zoneId, 'Set')) == 1 then
+            x        = GetServerVariable(registry.varName(zoneId, 'X')) / 1000
+            y        = GetServerVariable(registry.varName(zoneId, 'Y')) / 1000
+            z        = GetServerVariable(registry.varName(zoneId, 'Z')) / 1000
+            rotation = GetServerVariable(registry.varName(zoneId, 'Rot'))
+        end
+
+        registry.npcs[zoneId] = zone:insertDynamicEntity({
             objtype    = xi.objType.NPC,
             name       = 'Run Moogle',
             look       = 981, -- Same model as the Explorer Moogle
-            x          = moogle.x,
-            y          = moogle.y,
-            z          = moogle.z,
-            rotation   = moogle.rotation,
+            x          = x,
+            y          = y,
+            z          = z,
+            rotation   = rotation,
             widescan   = 1,
             onTrigger  = onTrigger,
         })
