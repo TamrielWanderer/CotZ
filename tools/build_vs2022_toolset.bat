@@ -1,7 +1,7 @@
 @echo off
 rem -----------------------------------------------------------------------
-rem Rebuilds the server with the Visual Studio 2022 compiler (MSVC 14.44),
-rem the one LandSandBoat's own automated builds use.
+rem Rebuilds the server the way LandSandBoat's own automated builds do: with the
+rem Visual Studio 2022 compiler (MSVC 14.44) and without precompiled headers.
 rem
 rem Install it first: Visual Studio Installer, Modify, Individual components,
 rem "MSVC v143 - VS 2022 C++ x64/x86 build tools (v14.44)".

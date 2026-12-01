@@ -33,6 +33,23 @@ if defined TOOLSET if errorlevel 1 (
     exit /b 1
 )
 
+rem That kind of build folder is also configured without precompiled headers, the way
+rem LandSandBoat's automated builds are. With them, the Visual Studio 2022 linker refuses to
+rem link the map server: error LNK2011, precompiled object not linked in.
+if defined TOOLSET (
+    findstr /C:"PCH_ENABLE:BOOL=OFF" "build\CMakeCache.txt" >nul 2>nul
+    if errorlevel 1 (
+        echo Configuring the build without precompiled headers
+        cmake --preset default -DPCH_ENABLE=OFF
+        if errorlevel 1 (
+            echo Configuring FAILED.
+            popd
+            pause
+            exit /b 1
+        )
+    )
+)
+
 set "PY=py -3"
 where py >nul 2>nul || set "PY=python"
 
