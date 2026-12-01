@@ -5,6 +5,7 @@
 -----------------------------------
 local config = require('modules/cotz_rogue/lua/core/config')
 local state  = require('modules/cotz_rogue/lua/core/state')
+local menu   = require('modules/cotz_rogue/lua/npc/menu')
 -----------------------------------
 local boons = {}
 
@@ -27,23 +28,42 @@ boons.available = function(player)
 end
 
 -- Picks different boon indexes with a generator.
-boons.pick = function(generator)
+boons.pick = function(generator, count)
     local indexes = {}
     for index = 1, #config.boons do
         indexes[index] = index
     end
 
     local picked = {}
-    while #picked < config.drafts.choices and #indexes > 0 do
+    while #picked < count and #indexes > 0 do
         table.insert(picked, table.remove(indexes, generator:int(1, #indexes)))
     end
 
     return picked
 end
 
--- The boons of the player's next draft. The same until that draft is taken.
+-- True when the player owns the draft reroll and has not used it on the next draft.
+boons.canReroll = function(player)
+    return player:getCharVar(config.var.DRAFT_REROLL) == 1 and
+        player:getCharVar(config.var.DRAFT_REROLLED) ~= player:getCharVar(config.var.DRAFTS_TAKEN) + 1
+end
+
+-- The boons of the player's next draft. The same until that draft is taken or rerolled.
 boons.choices = function(player)
-    return boons.pick(state.generator(player, 'draft', player:getCharVar(config.var.DRAFTS_TAKEN)))
+    local draft    = player:getCharVar(config.var.DRAFTS_TAKEN)
+    local rerolled = player:getCharVar(config.var.DRAFT_REROLLED) == draft + 1 and 1 or 0
+    local count    = config.drafts.choices + player:getCharVar(config.var.DRAFT_CHOICES)
+
+    return boons.pick(state.generator(player, 'draft', string.format('%d:%d', draft, rerolled)), count)
+end
+
+-- How many times stronger a boon is for this player: more than once if it is transcended.
+boons.factor = function(player, index)
+    if player:getCharVar(string.format('%s%d', config.var.TRANSCENDED, index)) == 1 then
+        return config.transcendFactor
+    end
+
+    return 1
 end
 
 -- Every modifier the player's boons give, as { [xi.mod.*] = amount }, and their extra experience percent.
@@ -52,13 +72,13 @@ boons.totals = function(player)
     local exp  = 0
 
     for index, boon in ipairs(config.boons) do
-        local taken = player:getCharVar(string.format('%s%d', config.var.BOON, index))
+        local strength = player:getCharVar(string.format('%s%d', config.var.BOON, index)) * boons.factor(player, index)
 
-        if taken > 0 then
-            exp = exp + (boon.exp or 0) * taken
+        if strength > 0 then
+            exp = exp + (boon.exp or 0) * strength
 
             for mod, amount in pairs(boon.mods) do
-                mods[mod] = (mods[mod] or 0) + amount * taken
+                mods[mod] = (mods[mod] or 0) + amount * strength
             end
         end
     end
@@ -74,10 +94,10 @@ boons.clear = function(player)
 
     player:setCharVar(config.var.DRAFTS_TAKEN, 0)
     player:setCharVar(config.var.DRAFTS_BONUS, 0)
+    player:setCharVar(config.var.DRAFT_REROLLED, 0)
 end
 
 -- Opens the draft menu. onTaken runs after a boon is taken, so the caller can refresh modifiers.
--- The title and options together have to fit in one 150 byte chat packet.
 boons.showDraft = function(player, onTaken)
     local available = boons.available(player)
 
@@ -86,12 +106,12 @@ boons.showDraft = function(player, onTaken)
         return
     end
 
-    local options = {}
+    local entries = {}
 
     for _, index in ipairs(boons.choices(player)) do
         local boon = config.boons[index]
 
-        table.insert(options,
+        table.insert(entries,
         {
             string.format('%s: %s', boon.name, boon.text),
             function(playerArg)
@@ -110,17 +130,22 @@ boons.showDraft = function(player, onTaken)
         })
     end
 
-    table.insert(options,
-    {
-        'Later',
-        function(playerArg)
-        end,
-    })
+    if boons.canReroll(player) then
+        table.insert(entries,
+        {
+            'Reroll',
+            function(playerArg)
+                if boons.available(playerArg) == 0 or not boons.canReroll(playerArg) then
+                    return
+                end
 
-    player:customMenu({
-        title   = string.format('Choose a boon (%d left)', available),
-        options = options,
-    })
+                playerArg:setCharVar(config.var.DRAFT_REROLLED, playerArg:getCharVar(config.var.DRAFTS_TAKEN) + 1)
+                boons.showDraft(playerArg, onTaken)
+            end,
+        })
+    end
+
+    menu.show(player, string.format('Choose a boon (%d left)', available), entries)
 end
 
 return boons

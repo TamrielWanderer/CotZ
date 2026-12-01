@@ -11,6 +11,7 @@ local run     = require('modules/cotz_rogue/lua/core/run')
 local bond    = require('modules/cotz_rogue/lua/trust/bond')
 local boons   = require('modules/cotz_rogue/lua/random/boons')
 local scaling = require('modules/cotz_rogue/lua/solo/scaling')
+local bounty  = require('modules/cotz_rogue/lua/random/bounty')
 -----------------------------------
 local m = Module:new('cotz_rogue')
 
@@ -45,6 +46,10 @@ m:addOverride('xi.player.onPlayerLevelUp', function(player)
     super(player)
 
     run.refreshMods(player)
+
+    if run.expBonus(player) > 0 then
+        bounty.progress(player, 'levels', 1)
+    end
 
     if boons.available(player) > 0 then
         player:printToPlayer('You have a boon draft waiting: use !boon.', xi.msg.channel.SYSTEM_3)

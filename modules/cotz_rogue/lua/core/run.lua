@@ -12,6 +12,8 @@ local boons     = require('modules/cotz_rogue/lua/random/boons')
 local affixes   = require('modules/cotz_rogue/lua/random/affixes')
 local loot      = require('modules/cotz_rogue/lua/random/loot')
 local champions = require('modules/cotz_rogue/lua/random/champions')
+local bargains  = require('modules/cotz_rogue/lua/random/bargains')
+local bounty    = require('modules/cotz_rogue/lua/random/bounty')
 local scaling   = require('modules/cotz_rogue/lua/solo/scaling')
 local trustPool = require('modules/cotz_rogue/lua/data/trust_pool')
 -----------------------------------
@@ -75,8 +77,9 @@ end
 
 -- Today's offer for this player. The same until the daily reset, so talking to the
 -- Run Moogle again does not reroll it.
+-- A reroll bought at the Run Moogle changes the seed for the rest of the day.
 run.todaysOffer = function(player)
-    return run.jobOffer(player, rng.hash(state.worldSeed(), player:getID(), 'offer'))
+    return run.jobOffer(player, rng.hash(state.worldSeed(), player:getID(), 'offer', player:getCharVar(config.var.OFFER_REROLLS)))
 end
 
 -----------------------------------
@@ -105,10 +108,12 @@ run.expBonus = function(player)
         highestLevel = math.max(highestLevel, player:getJobLevel(job))
     end
 
-    local _, boonExp = boons.totals(player)
+    local _, boonExp    = boons.totals(player)
+    local _, bargainExp = bargains.totals(player)
 
     return run.bonusFor(player:getMainLvl(), player:getCharVar(config.var.START_LEVEL), highestLevel) +
         boonExp +
+        bargainExp +
         (affixes.current(player).exp or 0)
 end
 
@@ -122,7 +127,10 @@ run.targetMods = function(player)
         target[xi.mod.EXP_BONUS]      = bonus
         target[xi.mod.CAPACITY_BONUS] = bonus
 
-        for _, mods in ipairs({ boons.totals(player), affixes.current(player).mods }) do
+        local boonMods    = boons.totals(player)
+        local bargainMods = bargains.totals(player)
+
+        for _, mods in ipairs({ boonMods, bargainMods, affixes.current(player).mods }) do
             for mod, amount in pairs(mods) do
                 target[mod] = (target[mod] or 0) + amount
             end
@@ -176,7 +184,8 @@ run.attachListeners = function(player)
         end
 
         if state.onRunJob(playerArg) then
-            local shards = math.max(math.floor(exp / config.shards.expPerShard), 1) * (affixes.current(playerArg).shards or 1)
+            local _, _, bargainShards = bargains.totals(playerArg)
+            local shards              = math.floor(math.max(math.floor(exp / config.shards.expPerShard), 1) * (affixes.current(playerArg).shards or 1) * bargainShards)
 
             playerArg:setCharVar(config.var.RUN_SHARDS, playerArg:getCharVar(config.var.RUN_SHARDS) + shards)
         end
@@ -203,9 +212,12 @@ run.attachListeners = function(player)
         local kills = member:getCharVar(config.var.KILLS) + 1
 
         member:setCharVar(config.var.KILLS, kills)
+        bounty.progress(member, 'kills', 1)
 
         if mob:getLocalVar(config.localVar.CHAMPION) == 1 then
             champions.reward(member, mob)
+            bounty.progress(member, 'champions', 1)
+            bounty.progress(member, 'treasures', 1)
             return
         end
 
@@ -214,6 +226,7 @@ run.attachListeners = function(player)
 
         if generator:int(1, 100) <= chance then
             loot.grant(member, mob:getMainLvl(), generator)
+            bounty.progress(member, 'treasures', 1)
         end
     end)
 
@@ -267,6 +280,7 @@ run.start = function(player, job)
     end
 
     boons.clear(player)
+    bargains.clear(player)
     player:setCharVar(config.var.ACTIVE, 1)
     player:setCharVar(config.var.ENTERED, 1)
     player:setCharVar(config.var.JOB, job)
@@ -319,10 +333,26 @@ run.finish = function(player)
     player:setCharVar(config.var.KILLS, 0)
     player:setCharVar(config.var.LOCKOUT, 1, JstMidnight())
     boons.clear(player)
+    bargains.clear(player)
     run.refreshMods(player)
 
     player:printToPlayer('Your rogue run has ended. You return to normal play.', channel)
     player:printToPlayer(string.format('Unbanked Rogue Shards lost: %d. A new run can start after the daily reset.', lost), channel)
+end
+
+-- Takes a price from the banked Rogue Shards. Returns false, with a message, when the
+-- character cannot pay.
+run.spend = function(player, price)
+    local balance = player:getCharVar(config.var.SHARDS)
+
+    if balance < price then
+        player:printToPlayer(string.format('That costs %d banked Rogue Shards. You have %d.', price, balance), channel)
+        return false
+    end
+
+    player:setCharVar(config.var.SHARDS, balance - price)
+
+    return true
 end
 
 -- Gives the character its free starter kit. Once per character.

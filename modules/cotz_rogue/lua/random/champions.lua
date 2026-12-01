@@ -55,6 +55,11 @@ champions.reward = function(player, mob)
 
     loot.grant(player, mob:getMainLvl(), generator)
 
+    if generator:int(1, 100) <= config.champion.trophyChance then
+        player:setCharVar(config.var.TROPHIES, player:getCharVar(config.var.TROPHIES) + 1)
+        player:printToPlayer('You take a champion trophy. Trophies pay for ascension rites.', channel)
+    end
+
     if generator:int(1, 100) > config.champion.trustChance then
         return
     end

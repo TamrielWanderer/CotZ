@@ -27,6 +27,18 @@ local config =
         DRAFTS_BONUS = '[RL]DraftsBonus', -- Extra boon drafts earned this run, from champions
         KILLS        = '[RL]Kills',       -- Kills this run. Feeds the loot and champion rolls
         KIT_CLAIMED  = '[RL]KitClaimed',  -- 1 once the character has taken its free starter kit
+        OFFER_REROLLS = '[RL]OfferRerolls', -- Job offer rerolls bought today. Expires at JST midnight
+        DRAFT_CHOICES = '[RL]DraftChoices', -- 1 once the fourth boon choice is bought. Permanent
+        DRAFT_REROLL  = '[RL]DraftReroll',  -- 1 once the draft reroll is bought. Permanent
+        DRAFT_REROLLED = '[RL]DraftRerolled', -- Draft number, counted from 1, whose reroll has been used this run
+        TRANSCENDED   = '[RL]Transcended',  -- Prefix. [RL]Transcended<index> is 1 for a transcended boon. Permanent
+        BARGAIN       = '[RL]Bargain',      -- Prefix. [RL]Bargain<index> is 1 for a bargain accepted this run
+        BOUNTY_PROGRESS = '[RL]BountyProgress', -- Progress on today's bounty. Expires at JST midnight
+        BOUNTY_CLAIMED  = '[RL]BountyClaimed',  -- 1 once today's bounty is paid. Expires at JST midnight
+        TROPHIES      = '[RL]Trophies',     -- Champion trophies held. Permanent
+        TIER          = '[RL]Tier',         -- Prefix. [RL]Tier<spell id> counts the ascension rites of a trust
+        TREE          = '[RL]Tree',         -- Prefix. [RL]Tree<spell id> is a bit mask of the tree nodes bought
+        STANCE        = '[RL]Stance',       -- Prefix. [RL]Stance<spell id> is the index of the trust's stance
     },
 
     -- Local variables. These last until the character or trust leaves the zone.
@@ -104,42 +116,129 @@ local config =
             support = { [xi.mod.MPP] = 1.0, [xi.mod.MACC] = 0.6, [xi.mod.HPP] = 0.5 },
         },
 
-        -- Ascension. A trust reaches tier II and III at these bond levels, is renamed when
-        -- called, and gains the modifiers of every tier it has reached.
+        -- Ascension rites, bought at a Run Moogle once the bond level is reached. A rite costs
+        -- champion trophies when the character has enough, and Rogue Shards otherwise.
+        -- The trust is renamed when called and gains the modifiers of every tier it has reached.
         tiers =
         {
-            { level = 20, suffix = 'II',  mods = { [xi.mod.REGEN] = 3, [xi.mod.REFRESH] = 1 } },
-            { level = 40, suffix = 'III', mods = { [xi.mod.DMG] = -1000, [xi.mod.STORETP] = 10 } },
+            { level = 20, suffix = 'II',  shards = 300,  trophies = 1, mods = { [xi.mod.REGEN] = 3, [xi.mod.REFRESH] = 1 } },
+            { level = 40, suffix = 'III', shards = 1500, trophies = 3, mods = { [xi.mod.DMG] = -1000, [xi.mod.STORETP] = 10 } },
         },
 
-        -- Milestones. Extra modifiers by role once a bond level is reached.
-        milestones =
+        -- Enhancement tree. A trust earns one bond point every pointLevels bond levels and
+        -- spends them on the nodes of its role. Each node can be bought once.
+        pointLevels = 5,
+
+        tree =
         {
+            tank =
             {
-                level = 10,
-                mods  =
-                {
-                    tank    = { [xi.mod.ENMITY] = 10 },
-                    healer  = { [xi.mod.CURE_POTENCY] = 5 },
-                    melee   = { [xi.mod.DOUBLE_ATTACK] = 3 },
-                    ranged  = { [xi.mod.CRITHITRATE] = 3 },
-                    caster  = { [xi.mod.MACC] = 10 },
-                    support = { [xi.mod.REFRESH] = 1 },
-                },
+                { name = 'Bulwark',   text = 'Defense +10%',      cost = 1, mods = { [xi.mod.DEFP] = 10 } },
+                { name = 'Taunt',     text = 'Enmity +15',        cost = 1, mods = { [xi.mod.ENMITY] = 15 } },
+                { name = 'Fortitude', text = 'HP +15%',           cost = 2, mods = { [xi.mod.HPP] = 15 } },
+                { name = 'Aegis',     text = 'Damage taken -10%', cost = 3, mods = { [xi.mod.DMG] = -1000 } },
             },
+
+            healer =
             {
-                level = 30,
-                mods  =
-                {
-                    tank    = { [xi.mod.DMG] = -1000 },
-                    healer  = { [xi.mod.REFRESH] = 2 },
-                    melee   = { [xi.mod.STORETP] = 10 },
-                    ranged  = { [xi.mod.STORETP] = 10 },
-                    caster  = { [xi.mod.MATT] = 15 },
-                    support = { [xi.mod.DMG] = -1000 },
-                },
+                { name = 'Mercy',     text = 'Cure potency +10%', cost = 1, mods = { [xi.mod.CURE_POTENCY] = 10 } },
+                { name = 'Reserve',   text = 'MP +20%',           cost = 1, mods = { [xi.mod.MPP] = 20 } },
+                { name = 'Serenity',  text = 'Refresh +2',        cost = 2, mods = { [xi.mod.REFRESH] = 2 } },
+                { name = 'Sanctuary', text = 'Damage taken -10%', cost = 3, mods = { [xi.mod.DMG] = -1000 } },
+            },
+
+            melee =
+            {
+                { name = 'Ferocity', text = 'Attack +10%',       cost = 1, mods = { [xi.mod.ATTP] = 10 } },
+                { name = 'Keen Eye', text = 'Accuracy +20',      cost = 1, mods = { [xi.mod.ACC] = 20 } },
+                { name = 'Flurry',   text = 'Double Attack +5%', cost = 2, mods = { [xi.mod.DOUBLE_ATTACK] = 5 } },
+                { name = 'Momentum', text = 'Store TP +15',      cost = 3, mods = { [xi.mod.STORETP] = 15 } },
+            },
+
+            ranged =
+            {
+                { name = 'Marksman', text = 'Ranged attack +10%',  cost = 1, mods = { [xi.mod.RATTP] = 10 } },
+                { name = 'Steady',   text = 'Ranged accuracy +20', cost = 1, mods = { [xi.mod.RACC] = 20 } },
+                { name = 'Deadeye',  text = 'Critical +5%',        cost = 2, mods = { [xi.mod.CRITHITRATE] = 5 } },
+                { name = 'Momentum', text = 'Store TP +15',        cost = 3, mods = { [xi.mod.STORETP] = 15 } },
+            },
+
+            caster =
+            {
+                { name = 'Potency',  text = 'Magic attack +10',   cost = 1, mods = { [xi.mod.MATT] = 10 } },
+                { name = 'Clarity',  text = 'Magic accuracy +20', cost = 1, mods = { [xi.mod.MACC] = 20 } },
+                { name = 'Reserve',  text = 'MP +20%',            cost = 2, mods = { [xi.mod.MPP] = 20 } },
+                { name = 'Overload', text = 'Magic attack +20',   cost = 3, mods = { [xi.mod.MATT] = 20 } },
+            },
+
+            support =
+            {
+                { name = 'Reserve',  text = 'MP +20%',            cost = 1, mods = { [xi.mod.MPP] = 20 } },
+                { name = 'Clarity',  text = 'Magic accuracy +20', cost = 1, mods = { [xi.mod.MACC] = 20 } },
+                { name = 'Serenity', text = 'Refresh +2',         cost = 2, mods = { [xi.mod.REFRESH] = 2 } },
+                { name = 'Resolve',  text = 'Damage taken -10%',  cost = 3, mods = { [xi.mod.DMG] = -1000 } },
             },
         },
+
+        -- Stances. A trust keeps the one chosen for it and gets its modifiers when called.
+        stances =
+        {
+            { name = 'Balanced',   text = 'no change',                 mods = {} },
+            { name = 'Aggressive', text = 'attack +10%, defense -10%', mods = { [xi.mod.ATTP] = 10, [xi.mod.RATTP] = 10, [xi.mod.MATT] = 10, [xi.mod.DEFP] = -10 } },
+            { name = 'Defensive',  text = 'defense +15%, attack -10%', mods = { [xi.mod.DEFP] = 15, [xi.mod.DMG] = -500, [xi.mod.ATTP] = -10, [xi.mod.RATTP] = -10 } },
+        },
+    },
+
+    -- Run Moogle prices, in banked Rogue Shards.
+    prices =
+    {
+        offerReroll  = 50,   -- Reroll today's job offer, once per day
+        removeBoon   = 100,
+        draftChoice  = 1500, -- Fourth boon choice in every draft, permanent
+        draftReroll  = 1000, -- One reroll per draft, permanent
+        transcend    = 5000, -- Per boon, permanent
+        randomCipher = 300,
+        chosenCipher = 1000,
+    },
+
+    -- A transcended boon gives this many times its normal effect.
+    transcendFactor = 2,
+
+    -- Bargains. Accepted at a Run Moogle during a run, and kept until the run ends.
+    -- exp: extra experience bonus percent. shards: multiplier.
+    bargains =
+    {
+        { name = 'Frailty',   text = 'HP -25%, exp +30%',         mods = { [xi.mod.HPP] = -25 }, exp = 30 },
+        { name = 'Drought',   text = 'MP -25%, exp +30%',         mods = { [xi.mod.MPP] = -25 }, exp = 30 },
+        { name = 'Exposure',  text = 'DEF -20%, shards x1.5',     mods = { [xi.mod.DEFP] = -20 }, shards = 1.5 },
+        { name = 'Fragility', text = 'Dmg taken +25%, exp +40%',  mods = { [xi.mod.DMG] = 2500 }, exp = 40 },
+        { name = 'Blindness', text = 'Accuracy -20, shards x1.5', mods = { [xi.mod.ACC] = -20, [xi.mod.RACC] = -20, [xi.mod.MACC] = -20 }, shards = 1.5 },
+    },
+
+    -- Daily bounty. One is drawn from the world seed each day and is the same for everyone.
+    -- The target is drawn between min and max. Progress only counts during a run, on the run job.
+    bounties =
+    {
+        { kind = 'kills',     text = 'Defeat %d monsters',  min = 40, max = 80, reward = 150 },
+        { kind = 'champions', text = 'Defeat %d champions', min = 1,  max = 3,  reward = 250 },
+        { kind = 'levels',    text = 'Gain %d levels',      min = 2,  max = 4,  reward = 200 },
+        { kind = 'treasures', text = 'Find %d treasures',   min = 2,  max = 4,  reward = 200 },
+    },
+
+    -- Other currencies sold for banked Rogue Shards.
+    -- kind 'currency' uses the name of a char_points column, 'conquest' gives conquest points,
+    -- 'seals' uses the seal type of player:addSeals.
+    currencies =
+    {
+        { label = 'Conquest Pts',  kind = 'conquest', key = 0,                   amount = 1000, price = 100 },
+        { label = 'Imp. Standing', kind = 'currency', key = 'imperial_standing', amount = 1000, price = 100 },
+        { label = 'Allied Notes',  kind = 'currency', key = 'allied_notes',      amount = 1000, price = 100 },
+        { label = 'Cruor',         kind = 'currency', key = 'cruor',             amount = 2000, price = 100 },
+        { label = 'Bayld',         kind = 'currency', key = 'bayld',             amount = 1000, price = 100 },
+        { label = 'Sparks',        kind = 'currency', key = 'spark_of_eminence', amount = 1000, price = 100 },
+        { label = 'Accolades',     kind = 'currency', key = 'unity_accolades',   amount = 1000, price = 150 },
+        { label = 'Beast Seals',   kind = 'seals',    key = 0,                   amount = 10,   price = 100 },
+        { label = 'Kindred Seals', kind = 'seals',    key = 1,                   amount = 5,    price = 100 },
     },
 
     -- Boons. One of three is picked at each draft and lasts until the run ends.
@@ -228,7 +327,8 @@ local config =
         chance      = 4,   -- Percent per monster engaged at full HP
         mods        = { [xi.mod.HPP] = 150, [xi.mod.ATTP] = 25, [xi.mod.DEFP] = 25, [xi.mod.MATT] = 25 },
         shards      = 25,
-        trustChance = 20,  -- Percent chance to learn a random trust the character does not have
+        trustChance  = 20, -- Percent chance to learn a random trust the character does not have
+        trophyChance = 25, -- Percent chance of a champion trophy, used for ascension rites
     },
 
     -- Solo scaling for characters that have entered rogue mode. When the party is smaller than

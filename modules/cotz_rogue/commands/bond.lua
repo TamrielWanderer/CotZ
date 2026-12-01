@@ -28,15 +28,18 @@ commandObj.onTrigger = function(player)
         local master = member:getObjType() == xi.objType.TRUST and member:getMaster()
 
         if master and master:getID() == player:getID() then
-            local exp   = player:getCharVar(string.format('%s%d', config.var.BOND, member:getTrustID()))
-            local level = bond.levelFromExp(exp)
+            local trustId = member:getTrustID()
+            local exp     = player:getCharVar(string.format('%s%d', config.var.BOND, trustId))
+            local level   = bond.levelFromExp(exp)
+            local role    = bond.roleFor(member:getMainJob())
+            local points  = bond.pointsFor(level) - bond.pointsSpent(role, player:getCharVar(string.format('%s%d', config.var.TREE, trustId)))
 
             shown = shown + 1
 
-            if level >= config.bond.maxLevel then
-                player:printToPlayer(string.format('%s: bond level %d (maximum), tier %d.', member:getPacketName(), level, bond.tierFor(level)), channel)
-            else
-                player:printToPlayer(string.format('%s: bond level %d, tier %d, %d experience to the next level.', member:getPacketName(), level, bond.tierFor(level), bond.expForLevel(level + 1) - exp), channel)
+            player:printToPlayer(string.format('%s: bond level %d, tier %d, %d bond points to spend.', member:getPacketName(), level, bond.getTier(player, trustId), points), channel)
+
+            if level < config.bond.maxLevel then
+                player:printToPlayer(string.format('  %d experience to the next level.', bond.expForLevel(level + 1) - exp), channel)
             end
         end
     end

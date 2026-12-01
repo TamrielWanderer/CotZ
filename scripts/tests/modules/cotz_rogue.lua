@@ -11,6 +11,8 @@ local boons   = require('modules/cotz_rogue/lua/random/boons')
 local affixes = require('modules/cotz_rogue/lua/random/affixes')
 local loot    = require('modules/cotz_rogue/lua/random/loot')
 local scaling = require('modules/cotz_rogue/lua/solo/scaling')
+local bounty  = require('modules/cotz_rogue/lua/random/bounty')
+local menu    = require('modules/cotz_rogue/lua/npc/menu')
 
 describe('Module: cotz_rogue', function()
     describe('rng.hash', function()
@@ -148,25 +150,35 @@ describe('Module: cotz_rogue', function()
         end)
 
         it('gives modifiers by role', function()
-            local tank  = bond.modsFor(xi.job.PLD, 50)
-            local melee = bond.modsFor(xi.job.WAR, 10)
+            local tank  = bond.modsFor(xi.job.PLD, 50, 1, 0, 1)
+            local melee = bond.modsFor(xi.job.WAR, 10, 1, 0, 1)
 
             assert(tank[xi.mod.HPP] == 50 and tank[xi.mod.DEFP] == 25, 'tank at level 50')
             assert(melee[xi.mod.ATTP] == 6 and melee[xi.mod.ACC] == 10 and melee[xi.mod.HPP] == 4, 'unlisted job is melee')
         end)
 
-        it('reaches ascension tiers at the tier levels', function()
-            assert(bond.tierFor(19) == 1, 'below tier II')
-            assert(bond.tierFor(20) == 2, 'tier II')
-            assert(bond.tierFor(40) == 3, 'tier III')
+        it('adds tree nodes, ascension tiers and the stance', function()
+            -- Tank with nodes 1 and 4, tier III, defensive stance.
+            local tank = bond.modsFor(xi.job.PLD, 40, 3, 9, 3)
+
+            assert(tank[xi.mod.DEFP] == 20 + 10 + 15, 'role bonus, Bulwark and the defensive stance')
+            assert(tank[xi.mod.DMG] == -1000 - 1000 - 500, 'Aegis, tier III and the defensive stance')
+            assert(tank[xi.mod.REGEN] == 3, 'tier II')
+            assert(tank[xi.mod.ENMITY] == nil, 'node 2 was not bought')
         end)
 
-        it('adds milestone and tier modifiers on top of the role bonus', function()
-            local tank = bond.modsFor(xi.job.PLD, 40)
+        it('earns a bond point every five levels and counts what is spent', function()
+            assert(bond.pointsFor(4) == 0 and bond.pointsFor(5) == 1 and bond.pointsFor(50) == 10, 'points earned')
+            assert(bond.pointsSpent('tank', 0) == 0, 'nothing bought')
+            assert(bond.pointsSpent('tank', 9) == 4, 'nodes 1 and 4 cost 1 and 3')
+        end)
 
-            assert(tank[xi.mod.ENMITY] == 10, 'level 10 milestone')
-            assert(tank[xi.mod.DMG] == -2000, 'level 30 milestone and tier III both cut damage')
-            assert(tank[xi.mod.REGEN] == 3, 'tier II')
+        it('offers an ascension rite only at the bond level of the next tier', function()
+            assert(bond.nextRite(19, 1) == nil, 'below the tier II level')
+            assert(bond.nextRite(20, 1).suffix == 'II', 'tier II')
+            assert(bond.nextRite(39, 2) == nil, 'below the tier III level')
+            assert(bond.nextRite(40, 2).suffix == 'III', 'tier III')
+            assert(bond.nextRite(50, 3) == nil, 'no tier after III')
         end)
     end)
 
@@ -178,8 +190,8 @@ describe('Module: cotz_rogue', function()
         end)
 
         it('offers three different boons and repeats for the same seed', function()
-            local first  = boons.pick(rng.new(77))
-            local second = boons.pick(rng.new(77))
+            local first  = boons.pick(rng.new(77), 3)
+            local second = boons.pick(rng.new(77), 3)
 
             assert(#first == 3, 'three choices')
             assert(first[1] ~= first[2] and first[1] ~= first[3] and first[2] ~= first[3], 'choices repeat')
@@ -243,6 +255,44 @@ describe('Module: cotz_rogue', function()
             damageCut, attackBoost = scaling.factorFor(18, 1)
 
             assert(damageCut == 60 and attackBoost == 150, 'capped')
+        end)
+    end)
+
+    describe('daily bounty', function()
+        it('is the same all day and stays inside its range', function()
+            for seed = 1, 100 do
+                local first  = bounty.pick(seed)
+                local second = bounty.pick(seed)
+
+                assert(first.text == second.text and first.target == second.target, 'bounty is not stable')
+                assert(first.target >= 1 and first.reward > 0, 'bounty target or reward')
+            end
+        end)
+    end)
+
+    describe('paged menus', function()
+        it('keeps every page inside the packet and loses no option', function()
+            local entries = {}
+            for index = 1, 40 do
+                table.insert(entries, { string.format('Option number %d with a fairly long text', index) })
+            end
+
+            local title = 'A menu title'
+            local pages = menu.paginate(title, entries)
+            local total = 0
+
+            for _, page in ipairs(pages) do
+                local bytes = #title + 2 + #'More' + 2 + #'Close' + 2
+
+                for _, entry in ipairs(page) do
+                    bytes = bytes + #entry[1] + 2
+                    total = total + 1
+                end
+
+                assert(bytes <= 150, string.format('a page takes %d bytes', bytes))
+            end
+
+            assert(total == 40, string.format('%d of 40 options kept', total))
         end)
     end)
 end)
