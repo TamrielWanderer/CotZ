@@ -19,7 +19,8 @@ outside the server only.
 | `lua/core/rng.lua` | Seeded hash and generator used for every roll |
 | `lua/core/state.lua` | Run state shared by every part of the module |
 | `lua/core/run.lua` | Job offer, experience bonus, modifiers, Rogue Shards, starting and ending a run |
-| `lua/trust/bond.lua` | Trust bond experience, levels, enhancement tree, stances and ascension |
+| `lua/trust/bond.lua` | Trust bond experience, levels, enhancement tree and ascension |
+| `lua/trust/stance.lua` | Trust stances: which gambits a called trust keeps and which it gains |
 | `lua/random/boons.lua` | Boon drafts |
 | `lua/random/affixes.lua` | Daily zone affixes |
 | `lua/random/loot.lua` | Randomized loot with augments |
@@ -30,6 +31,7 @@ outside the server only.
 | `lua/data/trust_pool.lua` | Every trust spell, for random trust grants |
 | `lua/data/loot_pool.lua` | Equipment by level band, for randomized loot |
 | `lua/data/trust_names.lua` | Display names of the trusts, for menus |
+| `lua/data/trust_jobs.lua` | Main job of each trust, for the trainer |
 | `lua/npc/menu.lua` | Paged menus that fit the chat packet |
 | `lua/npc/moogle_registry.lua` | The Run Moogle of each zone and its saved position |
 | `lua/rogue_hooks.lua` | Hooks into login, death, level up and trust casting |
@@ -58,12 +60,23 @@ Tests are in `scripts/tests/modules/cotz_rogue.lua`.
   a treasure and sometimes a new trust or a champion trophy.
 - **Shop.** Banked shards buy trust slots four and five, a random trust or a chosen one, a fourth
   boon choice in every draft, one reroll per draft, other currencies, and transcendence: a
-  permanent doubling of one boon the character holds in its current run.
+  doubling of one boon the character holds, until the current run ends.
 - **Trusts.** Once a character has started a first run, its trusts earn bond experience from
-  kills and get bonuses by bond level when called, in a run or not. Call the trusts to train,
-  then use the Trusts menu: spend bond points, one per five bond levels, on the enhancement tree
-  of the trust's role, set its stance, and perform ascension rites at bond level 20 and 40,
-  paid with champion trophies or shards. `!bond` shows the trusts that are out.
+  kills and get bonuses by bond level when called, in a run or not. The Trusts menu lists every
+  trust the character knows, the most bonded first, so nothing has to be called in town. Pick
+  one to spend bond points, one per five bond levels, on the enhancement tree of the trust's
+  role, set its stance, and perform ascension rites at bond level 20 and 40, paid with champion
+  trophies or shards. `!bond` shows the trusts that are out.
+- **Stances.** A stance changes what a trust does from the next time it is called:
+  - Balanced: the trust's own tactics.
+  - Offensive: damage first. Weapon skills as soon as TP allows, attack abilities of its job,
+    magic bursts and its strongest damage spell whenever it is idle. It drops its enmity and
+    guard abilities and keeps its cures.
+  - Defensive: enmity and survival first. Provoke, Flash, Sentinel, Defender, Yonin, Utsusemi,
+    Third Eye and Counterstance where its job and level allow, Enmity +25, and it cures
+    itself. It drops its damage spells, ranged attacks and attack abilities.
+  - Healing: cures, raises, status removal and buffs only, Enmity -25. It does not attack and
+    stands back from the enemy.
 - **Bounty.** One daily target, the same for everyone, pays shards when claimed.
 - Characters that have started a run can call trusts in every battlefield, and are scaled up
   when the party is smaller than a battlefield or alliance zone expects.
@@ -71,7 +84,8 @@ Tests are in `scripts/tests/modules/cotz_rogue.lua`.
 ## Not built yet
 
 - A bargain that removes the support job, and bounties tied to a zone.
-- Stances that change how a trust behaves. They change its modifiers for now.
+- Stances have not been played in game yet. A trust in the Healing stance still uses a weapon
+  skill if it reaches 1000 TP from being hit, the gambit system has no switch for that.
 - Champion renaming, world-wide champions and affixes that change the monsters themselves.
 - Encounter workarounds. A first audit found no mission, quest or battlefield script that demands
   a minimum party size, so none were needed yet.

@@ -7,6 +7,7 @@
 local rng     = require('modules/cotz_rogue/lua/core/rng')
 local run     = require('modules/cotz_rogue/lua/core/run')
 local bond    = require('modules/cotz_rogue/lua/trust/bond')
+local stance  = require('modules/cotz_rogue/lua/trust/stance')
 local boons   = require('modules/cotz_rogue/lua/random/boons')
 local affixes = require('modules/cotz_rogue/lua/random/affixes')
 local loot    = require('modules/cotz_rogue/lua/random/loot')
@@ -161,10 +162,86 @@ describe('Module: cotz_rogue', function()
             -- Tank with nodes 1 and 4, tier III, defensive stance.
             local tank = bond.modsFor(xi.job.PLD, 40, 3, 9, 3)
 
-            assert(tank[xi.mod.DEFP] == 20 + 10 + 15, 'role bonus, Bulwark and the defensive stance')
-            assert(tank[xi.mod.DMG] == -1000 - 1000 - 500, 'Aegis, tier III and the defensive stance')
+            assert(tank[xi.mod.DEFP] == 20 + 10, 'role bonus and Bulwark')
+            assert(tank[xi.mod.DMG] == -1000 - 1000, 'Aegis and tier III')
             assert(tank[xi.mod.REGEN] == 3, 'tier II')
-            assert(tank[xi.mod.ENMITY] == nil, 'node 2 was not bought')
+            assert(tank[xi.mod.ENMITY] == 25, 'the defensive stance, node 2 was not bought')
+        end)
+    end)
+
+    describe('trust stances', function()
+        -- Stored stance values: 0 balanced, 1 offensive, 2 defensive, 3 healing.
+        local cure    = { ai.r.MA, ai.s.HIGHEST, xi.magic.spellFamily.CURE }
+        local nuke    = { ai.r.MA, ai.s.HIGHEST, xi.magic.spellFamily.NONE }
+        local slow    = { ai.r.MA, ai.s.HIGHEST, xi.magic.spellFamily.SLOW }
+        local flash   = { ai.r.MA, ai.s.SPECIFIC, xi.magic.spell.FLASH }
+        local provoke = { ai.r.JA, ai.s.SPECIFIC, xi.ja.PROVOKE }
+        local berserk = { ai.r.JA, ai.s.SPECIFIC, xi.ja.BERSERK }
+
+        it('sorts gambits into kinds', function()
+            assert(stance.kindOf(ai.t.PARTY, cure) == 'support', 'a cure on the party')
+            assert(stance.kindOf(ai.t.TARGET, nuke) == 'offense', 'the strongest damage spell')
+            assert(stance.kindOf(ai.t.TARGET, slow) == 'combat', 'an enfeeble')
+            assert(stance.kindOf(ai.t.TARGET, flash) == 'tank', 'Flash')
+            assert(stance.kindOf(ai.t.SELF, provoke) == 'tank', 'Provoke, whatever the target of the gambit')
+            assert(stance.kindOf(ai.t.SELF, berserk) == 'offense', 'Berserk')
+            assert(stance.kindOf(ai.t.SELF, { ai.r.JA, ai.s.SPECIFIC, xi.ja.MEDITATE }) == 'combat', 'an unlisted ability on the trust itself')
+            assert(stance.kindOf(ai.t.TARGET, { ai.r.RATTACK, 0, 0 }) == 'offense', 'a ranged attack')
+            assert(stance.kindOf(ai.t.SELF, { ai.r.ANIM_STRING, ai.s.RANDOM_ANIMATION, 4 }) == 'neutral', 'an idle animation')
+            assert(stance.kindOf(ai.t.TARGET, { nuke, flash }) == 'mixed', 'two reactions of different kinds')
+        end)
+
+        it('keeps every gambit in the balanced stance', function()
+            assert(stance.keeps(0, ai.t.TARGET, nuke) and stance.keeps(0, ai.t.SELF, provoke) and stance.keeps(0, ai.t.PARTY, cure), 'balanced')
+        end)
+
+        it('keeps only cures and buffs in the healing stance', function()
+            assert(stance.keeps(3, ai.t.PARTY, cure), 'cure')
+            assert(not stance.keeps(3, ai.t.TARGET, nuke), 'damage spell')
+            assert(not stance.keeps(3, ai.t.TARGET, slow), 'enfeeble')
+            assert(not stance.keeps(3, ai.t.TARGET, flash), 'Flash')
+            assert(not stance.keeps(3, ai.t.SELF, provoke), 'Provoke')
+            assert(not stance.keeps(3, ai.t.SELF, berserk), 'Berserk')
+        end)
+
+        it('drops enmity tools in the offensive stance and damage in the defensive one', function()
+            assert(stance.keeps(1, ai.t.TARGET, nuke) and not stance.keeps(1, ai.t.SELF, provoke), 'offensive')
+            assert(stance.keeps(2, ai.t.SELF, provoke) and not stance.keeps(2, ai.t.TARGET, nuke), 'defensive')
+            assert(stance.keeps(1, ai.t.SELF, berserk) and not stance.keeps(2, ai.t.SELF, berserk), 'Berserk')
+            assert(stance.keeps(1, ai.t.PARTY, cure) and stance.keeps(2, ai.t.PARTY, cure), 'both keep cures')
+        end)
+
+        it('adds abilities only to trusts of the right job and level', function()
+            local lowWarrior  = stance.kitFor('Defensive', 'first', xi.job.WAR, 10)
+            local highWarrior = stance.kitFor('Defensive', 'first', xi.job.WAR, 30)
+            local whiteMage   = stance.kitFor('Defensive', 'first', xi.job.WHM, 99)
+            local count       = { low = 0, high = 0, mage = 0 }
+
+            for _, entry in ipairs(lowWarrior) do
+                count.low = count.low + (entry.act[1] == ai.r.JA and 1 or 0)
+            end
+
+            for _, entry in ipairs(highWarrior) do
+                count.high = count.high + (entry.act[1] == ai.r.JA and 1 or 0)
+            end
+
+            for _, entry in ipairs(whiteMage) do
+                count.mage = count.mage + (entry.act[1] == ai.r.JA and 1 or 0)
+            end
+
+            assert(count.low == 1, 'Provoke at level 10')
+            assert(count.high == 2, 'Provoke and Defender at level 30')
+            assert(count.mage == 0, 'no warrior abilities for a white mage')
+            assert(#stance.kitFor('Balanced', 'first', xi.job.WAR, 99) == 0, 'the balanced stance adds nothing')
+        end)
+
+        it('has a main job for every trust in the pool', function()
+            local trustPool = require('modules/cotz_rogue/lua/data/trust_pool')
+            local trustJobs = require('modules/cotz_rogue/lua/data/trust_jobs')
+
+            for _, trustId in ipairs(trustPool) do
+                assert(trustJobs[trustId], string.format('trust %d has no job', trustId))
+            end
         end)
 
         it('earns a bond point every five levels and counts what is spent', function()

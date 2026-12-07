@@ -9,6 +9,7 @@ require('scripts/globals/trust')
 local config  = require('modules/cotz_rogue/lua/core/config')
 local run     = require('modules/cotz_rogue/lua/core/run')
 local bond    = require('modules/cotz_rogue/lua/trust/bond')
+local stance  = require('modules/cotz_rogue/lua/trust/stance')
 local boons   = require('modules/cotz_rogue/lua/random/boons')
 local scaling = require('modules/cotz_rogue/lua/solo/scaling')
 local bounty  = require('modules/cotz_rogue/lua/random/bounty')
@@ -56,21 +57,33 @@ m:addOverride('xi.player.onPlayerLevelUp', function(player)
     end
 end)
 
--- Bond bonuses and solo scaling, for characters that have entered rogue mode at least once.
+-- Stances, bond bonuses and solo scaling, for characters that have entered rogue mode at
+-- least once.
 m:addOverride('xi.trust.spawn', function(caster, spell)
-    local result = super(caster, spell)
-
     if caster:getCharVar(config.var.ENTERED) ~= 1 then
-        return result
+        return super(caster, spell)
     end
+
+    -- The trust's script adds its gambits during the spawn, so the stance has to be known
+    -- before it and closed after it.
+    stance.begin(caster:getCharVar(string.format('%s%d', config.var.STANCE, spell:getID())))
+
+    local result = super(caster, spell)
+    local called = nil
 
     for _, member in pairs(caster:getPartyWithTrusts()) do
         if
             member:getObjType() == xi.objType.TRUST and
             member:getTrustID() == spell:getID()
         then
-            bond.apply(caster, member, scaling.mods(caster))
+            called = member
         end
+    end
+
+    stance.finish(called)
+
+    if called then
+        bond.apply(caster, called, scaling.mods(caster))
     end
 
     return result

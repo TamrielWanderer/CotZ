@@ -31,20 +31,21 @@ local config =
         DRAFT_CHOICES = '[RL]DraftChoices', -- 1 once the fourth boon choice is bought. Permanent
         DRAFT_REROLL  = '[RL]DraftReroll',  -- 1 once the draft reroll is bought. Permanent
         DRAFT_REROLLED = '[RL]DraftRerolled', -- Draft number, counted from 1, whose reroll has been used this run
-        TRANSCENDED   = '[RL]Transcended',  -- Prefix. [RL]Transcended<index> is 1 for a transcended boon. Permanent
+        TRANSCENDED   = '[RL]Transcended',  -- Prefix. [RL]Transcended<index> is 1 for a boon transcended this run
         BARGAIN       = '[RL]Bargain',      -- Prefix. [RL]Bargain<index> is 1 for a bargain accepted this run
         BOUNTY_PROGRESS = '[RL]BountyProgress', -- Progress on today's bounty. Expires at JST midnight
         BOUNTY_CLAIMED  = '[RL]BountyClaimed',  -- 1 once today's bounty is paid. Expires at JST midnight
         TROPHIES      = '[RL]Trophies',     -- Champion trophies held. Permanent
         TIER          = '[RL]Tier',         -- Prefix. [RL]Tier<spell id> counts the ascension rites of a trust
         TREE          = '[RL]Tree',         -- Prefix. [RL]Tree<spell id> is a bit mask of the tree nodes bought
-        STANCE        = '[RL]Stance',       -- Prefix. [RL]Stance<spell id> is the index of the trust's stance
+        STANCE        = '[RL]Stance',       -- Prefix. [RL]Stance<spell id> is the trust's stance: its position in bond.stances, from 0
     },
 
     -- Local variables. These last until the character or trust leaves the zone.
     localVar =
     {
         BOND     = '[RL]Bond',     -- Bond level already applied to a trust
+        STANCE   = '[RL]Stance',   -- On a trust: the stance it was called with, as stored
         CHAMPION = '[RL]Champion', -- On a monster: 1 champion, 2 rolled and not a champion
         AFFIX    = '[RL]Affix',    -- Zone affix already announced to the player in this zone
     },
@@ -180,12 +181,40 @@ local config =
             },
         },
 
-        -- Stances. A trust keeps the one chosen for it and gets its modifiers when called.
+        -- Stances. A trust keeps the one chosen for it, and the stance decides what the trust
+        -- does in battle from the next time it is called. See lua/trust/stance.lua.
+        -- The stored value is the position in this list, from 0. Add new stances at the end.
+        --   keep: the kinds of the trust's own gambits that stay. Left out, every gambit stays.
+        --   mods: modifiers added when the trust is called.
+        --   weaponSkillsAsap: weapon skills are used as soon as TP allows, never held back.
+        --   holdBack: the trust does not attack and stands back from the enemy.
         stances =
         {
-            { name = 'Balanced',   text = 'no change',                 mods = {} },
-            { name = 'Aggressive', text = 'attack +10%, defense -10%', mods = { [xi.mod.ATTP] = 10, [xi.mod.RATTP] = 10, [xi.mod.MATT] = 10, [xi.mod.DEFP] = -10 } },
-            { name = 'Defensive',  text = 'defense +15%, attack -10%', mods = { [xi.mod.DEFP] = 15, [xi.mod.DMG] = -500, [xi.mod.ATTP] = -10, [xi.mod.RATTP] = -10 } },
+            {
+                name = 'Balanced',
+                text = 'own tactics',
+                mods = {},
+            },
+            {
+                name             = 'Offensive',
+                text             = 'all out damage',
+                keep             = { support = true, offense = true, combat = true, neutral = true, mixed = true },
+                mods             = {},
+                weaponSkillsAsap = true,
+            },
+            {
+                name = 'Defensive',
+                text = 'holds enmity, tanks',
+                keep = { support = true, tank = true, combat = true, neutral = true },
+                mods = { [xi.mod.ENMITY] = 25 },
+            },
+            {
+                name     = 'Healing',
+                text     = 'cures and buffs only',
+                keep     = { support = true, neutral = true },
+                mods     = { [xi.mod.ENMITY] = -25 },
+                holdBack = true,
+            },
         },
     },
 
@@ -196,7 +225,7 @@ local config =
         removeBoon   = 100,
         draftChoice  = 1500, -- Fourth boon choice in every draft, permanent
         draftReroll  = 1000, -- One reroll per draft, permanent
-        transcend    = 5000, -- Per boon, permanent
+        transcend    = 5000, -- Per boon, for the rest of the run
         randomCipher = 300,
         chosenCipher = 1000,
     },

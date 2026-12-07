@@ -17,6 +17,7 @@ local menu       = require('modules/cotz_rogue/lua/npc/menu')
 local registry   = require('modules/cotz_rogue/lua/npc/moogle_registry')
 local trustPool  = require('modules/cotz_rogue/lua/data/trust_pool')
 local trustNames = require('modules/cotz_rogue/lua/data/trust_names')
+local trustJobs  = require('modules/cotz_rogue/lua/data/trust_jobs')
 -----------------------------------
 local m = Module:new('cotz_rogue_moogle')
 
@@ -194,14 +195,14 @@ pages.transcend = function(player)
 
                     playerArg:setCharVar(string.format('%s%d', config.var.TRANSCENDED, index), 1)
                     run.refreshMods(playerArg)
-                    playerArg:printToPlayer(string.format('%s has transcended. It is %d times as strong, in this run and every later one.', boon.name, config.transcendFactor), channel)
+                    playerArg:printToPlayer(string.format('%s has transcended. It is %d times as strong until this run ends.', boon.name, config.transcendFactor), channel)
                 end,
             })
         end
     end
 
     if #entries == 0 then
-        player:printToPlayer('Transcendence empowers a boon you hold in your current run, forever. You hold none that can be transcended.', channel)
+        player:printToPlayer('Transcendence empowers a boon you hold until your current run ends. You hold none that can be transcended.', channel)
         return
     end
 
@@ -328,12 +329,38 @@ pages.shop = function(player)
 end
 
 -----------------------------------
--- Trusts: the enhancement tree, stances and ascension rites of the trusts that are out
+-- Trusts: the enhancement tree, stances and ascension rites of the trusts the character knows
 -----------------------------------
 
--- The trainer page of one trust. The entity is not kept, only what identifies it.
-pages.trust = function(player, trustId, job, name)
-    local role     = bond.roleFor(job)
+-- The stances of one trust. The current one is not listed.
+pages.stance = function(player, trustId)
+    local name      = trustNames[trustId]
+    local stanceVar = string.format('%s%d', config.var.STANCE, trustId)
+    local current   = player:getCharVar(stanceVar)
+    local entries   = {}
+
+    for index, stance in ipairs(config.bond.stances) do
+        if index - 1 ~= current then
+            table.insert(entries,
+            {
+                string.format('%s: %s', stance.name, stance.text),
+                function(playerArg)
+                    playerArg:setCharVar(stanceVar, index - 1)
+                    playerArg:printToPlayer(string.format('%s takes the %s stance (%s). It applies the next time you call them.', name, stance.name, stance.text), channel)
+                    pages.trust(playerArg, trustId)
+                end,
+            })
+        end
+    end
+
+    menu.show(player, string.format('%s: %s', name, config.bond.stances[current + 1].name), entries)
+end
+
+-- The trainer page of one trust. The trust does not have to be called: its role comes from
+-- the main job in the trust job list.
+pages.trust = function(player, trustId)
+    local name     = trustNames[trustId]
+    local role     = bond.roleFor(trustJobs[trustId])
     local level    = bond.getLevel(player, trustId)
     local tier     = bond.getTier(player, trustId)
     local treeVar  = string.format('%s%d', config.var.TREE, trustId)
@@ -363,24 +390,17 @@ pages.trust = function(player, trustId, job, name)
 
                     playerArg:setCharVar(treeVar, bit.bor(current, flag))
                     playerArg:printToPlayer(string.format('%s learns %s. It applies the next time you call them.', name, node.name), channel)
-                    pages.trust(playerArg, trustId, job, name)
+                    pages.trust(playerArg, trustId)
                 end,
             })
         end
     end
 
-    local stanceVar = string.format('%s%d', config.var.STANCE, trustId)
-    local stance    = player:getCharVar(stanceVar)
-    local nextIndex = (stance + 1) % #config.bond.stances
-    local nextUp    = config.bond.stances[nextIndex + 1]
-
     table.insert(entries,
     {
-        string.format('Stance: %s', nextUp.name),
+        string.format('Stance: %s', config.bond.stances[player:getCharVar(string.format('%s%d', config.var.STANCE, trustId)) + 1].name),
         function(playerArg)
-            playerArg:setCharVar(stanceVar, nextIndex)
-            playerArg:printToPlayer(string.format('%s takes the %s stance (%s). It applies the next time you call them.', name, nextUp.name, nextUp.text), channel)
-            pages.trust(playerArg, trustId, job, name)
+            pages.stance(playerArg, trustId)
         end,
     })
 
@@ -408,7 +428,7 @@ pages.trust = function(player, trustId, job, name)
 
                 playerArg:setCharVar(string.format('%s%d', config.var.TIER, trustId), tier)
                 playerArg:printToPlayer(string.format('%s ascends to tier %s! It applies the next time you call them.', name, rite.suffix), channel)
-                pages.trust(playerArg, trustId, job, name)
+                pages.trust(playerArg, trustId)
             end,
         })
     end
@@ -416,30 +436,41 @@ pages.trust = function(player, trustId, job, name)
     menu.show(player, string.format('%s Lv %d, %d pts', name, level, points), entries)
 end
 
+-- Every trust the character knows, the ones with the most bond experience first. Trusts
+-- cannot be called in the cities, so the list does not depend on which trusts are out.
 pages.trusts = function(player)
-    local entries = {}
+    local known = {}
 
-    for _, member in pairs(player:getPartyWithTrusts()) do
-        local master = member:getObjType() == xi.objType.TRUST and member:getMaster()
-
-        if master and master:getID() == player:getID() then
-            local trustId = member:getTrustID()
-            local job     = member:getMainJob()
-            local name    = trustNames[trustId] or member:getPacketName()
-
-            table.insert(entries,
-            {
-                name,
-                function(playerArg)
-                    pages.trust(playerArg, trustId, job, name)
-                end,
-            })
+    for _, trustId in ipairs(trustPool) do
+        if player:hasSpell(trustId) then
+            table.insert(known, { id = trustId, exp = player:getCharVar(string.format('%s%d', config.var.BOND, trustId)) })
         end
     end
 
-    if #entries == 0 then
-        player:printToPlayer('Call the trusts you want to train, then talk to me again, kupo.', channel)
+    if #known == 0 then
+        player:printToPlayer('You know no trusts yet, kupo. Buy one in my shop or earn one from a champion.', channel)
         return
+    end
+
+    -- trustPool is in spell id order, so the id settles ties the same way every time.
+    table.sort(known, function(a, b)
+        if a.exp ~= b.exp then
+            return a.exp > b.exp
+        end
+
+        return a.id < b.id
+    end)
+
+    local entries = {}
+
+    for _, trust in ipairs(known) do
+        table.insert(entries,
+        {
+            string.format('%s Lv%d', trustNames[trust.id], bond.levelFromExp(trust.exp)),
+            function(playerArg)
+                pages.trust(playerArg, trust.id)
+            end,
+        })
     end
 
     menu.show(player, 'Train which trust?', entries)

@@ -86,10 +86,11 @@ boons.totals = function(player)
     return mods, exp
 end
 
--- Removes every boon and draft. Called when a run starts and when it ends.
+-- Removes every boon, transcendence and draft. Called when a run starts and when it ends.
 boons.clear = function(player)
     for index = 1, #config.boons do
         player:setCharVar(string.format('%s%d', config.var.BOON, index), 0)
+        player:setCharVar(string.format('%s%d', config.var.TRANSCENDED, index), 0)
     end
 
     player:setCharVar(config.var.DRAFTS_TAKEN, 0)
