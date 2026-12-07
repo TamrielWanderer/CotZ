@@ -65,7 +65,7 @@ bond.pointsSpent = function(role, mask)
 end
 
 -- Every modifier a called trust gets, as { [xi.mod.*] = amount }.
--- tier: ascension tier. mask: tree nodes bought. stance: index into config.bond.stances.
+-- tier: ascension tier. mask: tree nodes bought. stance: index into config.bond.stances, from 1.
 bond.modsFor = function(job, level, tier, mask, stance)
     local role = bond.roleFor(job)
     local mods = {}
