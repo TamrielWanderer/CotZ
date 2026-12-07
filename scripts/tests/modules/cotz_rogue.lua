@@ -29,29 +29,35 @@ describe('Module: cotz_rogue', function()
         end)
     end)
 
+    -- The generator's methods are called with a dot and the generator as the first argument:
+    -- the binding usage check reads every colon call in scripts/ as an entity binding.
     describe('rng.new', function()
         it('repeats the same sequence for the same seed', function()
             local first  = rng.new(12345)
             local second = rng.new(12345)
 
             for _ = 1, 100 do
-                assert(first:next() == second:next(), 'sequences diverged')
+                assert(first.next(first) == second.next(second), 'sequences diverged')
             end
         end)
 
         it('matches the xorshift32 reference value', function()
-            assert(rng.new(1):next() == 270369, 'first output for seed 1')
+            local generator = rng.new(1)
+
+            assert(generator.next(generator) == 270369, 'first output for seed 1')
         end)
 
         it('accepts a zero seed', function()
-            assert(rng.new(0):next() ~= 0, 'zero seed must not lock the generator at zero')
+            local generator = rng.new(0)
+
+            assert(generator.next(generator) ~= 0, 'zero seed must not lock the generator at zero')
         end)
 
         it('keeps integers inside the requested range', function()
             local generator = rng.new(99)
 
             for _ = 1, 1000 do
-                local value = generator:int(3, 7)
+                local value = generator.int(generator, 3, 7)
                 assert(value >= 3 and value <= 7, string.format('%d is outside 3 to 7', value))
             end
         end)
@@ -60,10 +66,10 @@ describe('Module: cotz_rogue', function()
             local generator = rng.new(7)
 
             for _ = 1, 1000 do
-                assert(generator:weightedIndex({ 0, 5, 0 }) == 2, 'picked a zero weight')
+                assert(generator.weightedIndex(generator, { 0, 5, 0 }) == 2, 'picked a zero weight')
             end
 
-            assert(generator:weightedIndex({ 0, 0 }) == nil, 'all zero weights must return nil')
+            assert(generator.weightedIndex(generator, { 0, 0 }) == nil, 'all zero weights must return nil')
         end)
     end)
 

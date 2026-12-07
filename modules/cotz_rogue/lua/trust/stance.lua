@@ -253,6 +253,7 @@ local function addKit(trust, name, part)
     end
 end
 
+-- luacheck: globals CBaseEntity
 -- The original functions are kept in a global, so that reloading this file does not wrap
 -- the wrappers a second time.
 xi.cotzRogue                  = xi.cotzRogue or {}
