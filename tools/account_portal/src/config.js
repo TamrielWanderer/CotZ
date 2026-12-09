@@ -1,0 +1,33 @@
+import crypto from 'node:crypto';
+
+function int(value, fallback) {
+    const n = Number.parseInt(value ?? '', 10);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+export function loadConfig(env = process.env) {
+    let secret = env.PORTAL_SECRET;
+    if (!secret) {
+        secret = crypto.randomBytes(32).toString('hex');
+        console.warn('PORTAL_SECRET is not set. Using a random one; open forms stop working after a restart.');
+    }
+
+    return {
+        port: int(env.PORT, 8080),
+        host: env.HOST || '0.0.0.0',
+        serverName: env.SERVER_NAME || 'CotZ',
+        secret,
+        trustProxy: int(env.TRUST_PROXY, 0),
+        signupsPerHour: int(env.SIGNUPS_PER_HOUR, 3),
+        turnstileSiteKey: env.TURNSTILE_SITE_KEY || '',
+        turnstileSecretKey: env.TURNSTILE_SECRET_KEY || '',
+        db: {
+            host: env.XI_NETWORK_SQL_HOST || '127.0.0.1',
+            port: int(env.XI_NETWORK_SQL_PORT, 3306),
+            // Accept both the server's own names and the Docker compose MARIADB_* names
+            user: env.XI_NETWORK_SQL_LOGIN || env.MARIADB_USER || 'root',
+            password: env.XI_NETWORK_SQL_PASSWORD ?? env.MARIADB_PASSWORD ?? '',
+            database: env.XI_NETWORK_SQL_DATABASE || env.MARIADB_DATABASE || 'xidb',
+        },
+    };
+}

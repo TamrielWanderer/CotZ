@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Create an account</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="card">
+        <header>
+            <p class="eyebrow" id="server-name">&nbsp;</p>
+            <h1>Create your account</h1>
+            <p class="lead">Pick the username and password you will type into the game launcher.</p>
+        </header>
+
+        <form id="signup" novalidate>
+            <div class="field">
+                <label for="username">Username</label>
+                <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none"
+                       spellcheck="false" minlength="3" maxlength="16" required aria-describedby="username-hint username-error">
+                <p class="hint" id="username-hint">3 to 16 letters, numbers or underscores.</p>
+                <p class="error" id="username-error" role="alert"></p>
+            </div>
+
+            <div class="field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="new-password"
+                       minlength="8" maxlength="32" required aria-describedby="password-hint password-error">
+                <p class="hint" id="password-hint">8 to 32 characters, no spaces.</p>
+                <p class="error" id="password-error" role="alert"></p>
+            </div>
+
+            <div class="field">
+                <label for="confirm">Confirm password</label>
+                <input id="confirm" name="confirm" type="password" autocomplete="new-password"
+                       maxlength="32" required aria-describedby="confirm-error">
+                <p class="error" id="confirm-error" role="alert"></p>
+            </div>
+
+            <div class="field">
+                <label for="email">Email <span class="optional">(optional)</span></label>
+                <input id="email" name="email" type="email" autocomplete="email" maxlength="64"
+                       aria-describedby="email-hint email-error">
+                <p class="hint" id="email-hint">Only used by the staff to help you recover the account.</p>
+                <p class="error" id="email-error" role="alert"></p>
+            </div>
+
+            <!-- Honeypot for bots; hidden from people and screen readers -->
+            <div class="trap" aria-hidden="true">
+                <label for="website">Website</label>
+                <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+            </div>
+
+            <div id="captcha"></div>
+
+            <p class="form-error" id="form-error" role="alert"></p>
+            <button type="submit" id="submit">Create account</button>
+        </form>
+
+        <section id="done" hidden>
+            <h2>Welcome, <span id="done-name"></span>!</h2>
+            <p>Your account is ready. Start the game launcher and log in with your new username and password.</p>
+            <button type="button" id="again" class="secondary">Create another account</button>
+        </section>
+    </main>
+
+    <script src="app.js" defer></script>
+</body>
+</html>
