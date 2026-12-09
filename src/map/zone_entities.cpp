@@ -922,6 +922,22 @@ void CZoneEntities::syncSpawnListWithGrid(CCharEntity*                     PChar
     {
         auto* entity = spawnList[id];
         spawnList.erase(id);
+
+        // A released trust can already be destroyed while it is still in this list. The despawn
+        // packet is built from the entity, so only send it for a trust the zone still holds.
+        if (objtype == TYPE_TRUST)
+        {
+            const bool alive = std::ranges::any_of(m_trustList, [&](const auto& pair)
+                                                   {
+                                                       return pair.second == entity;
+                                                   });
+
+            if (!alive)
+            {
+                continue;
+            }
+        }
+
         PChar->updateEntityPacket(entity, ENTITY_DESPAWN, UPDATE_NONE);
     }
 
@@ -1915,6 +1931,12 @@ auto CZoneEntities::trustTick(CTrustEntity* PTrust, timer::time_point tick) -> T
             if (PChar->SpawnTRUSTList.contains(PTrust->id))
             {
                 PChar->SpawnTRUSTList.erase(PTrust->id);
+
+                // Seen on a build with MSVC 14.52: the erase leaves the entry in place.
+                if (PChar->SpawnTRUSTList.contains(PTrust->id))
+                {
+                    ShowWarningFmt("CZoneEntities::trustTick: erase did not remove trust {} from the spawn list of {}", PTrust->id, PChar->getName());
+                }
             }
         }
 
@@ -2235,7 +2257,17 @@ auto CZoneEntities::ZoneServer(timer::time_point tick) -> Task<void>
 
         for (std::size_t i = 0; i < maxIterations; i++)
         {
-            CCharEntity* PChar = static_cast<CCharEntity*>(m_charList[*charTargIdIter]);
+            // Not operator[], which adds a null entry to the list when it does not find the targid.
+            auto* const PChar = [&]() -> CCharEntity*
+            {
+                if (const auto entry = m_charList.find(*charTargIdIter); entry != m_charList.end())
+                {
+                    return static_cast<CCharEntity*>(entry->second);
+                }
+
+                return nullptr;
+            }();
+
             ++charTargIdIter;
 
             if (charTargIdIter == m_charTargIds.end())
