@@ -75,13 +75,9 @@
     }
 
     async function loadConfig() {
-        const res = await fetch('api/config', { credentials: 'same-origin' });
+        const res = await fetch('/api/config', { credentials: 'same-origin' });
         const config = await res.json();
         csrfToken = config.csrfToken;
-        if (config.serverName) {
-            document.getElementById('server-name').textContent = config.serverName;
-            document.title = `Create an account - ${config.serverName}`;
-        }
         if (config.turnstileSiteKey && !siteKey) {
             siteKey = config.turnstileSiteKey;
             loadCaptcha();
@@ -118,7 +114,7 @@
         submit.textContent = 'Creating...';
 
         try {
-            const res = await fetch('api/register', {
+            const res = await fetch('/api/register', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },

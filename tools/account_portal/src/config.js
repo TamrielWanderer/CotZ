@@ -5,6 +5,16 @@ function int(value, fallback) {
     return Number.isFinite(n) ? n : fallback;
 }
 
+// Only https links are ever written into a page.
+function httpsUrl(value) {
+    try {
+        const url = new URL(value ?? '');
+        return url.protocol === 'https:' ? url.href : '';
+    } catch {
+        return '';
+    }
+}
+
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
 // MySQL 8 and some MariaDB setups sign users in with sha256_password or
@@ -53,6 +63,17 @@ export function loadConfig(env = process.env) {
         secret,
         trustProxy: int(env.TRUST_PROXY, 0),
         signupsPerHour: int(env.SIGNUPS_PER_HOUR, 3),
+        loginAttempts: int(env.LOGIN_ATTEMPTS, 10),
+        sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 120),
+        sessionMaxHours: int(env.SESSION_MAX_HOURS, 12),
+        // Characters at or above this chars.gmlevel may manage news and events
+        adminGmLevel: Math.max(1, int(env.ADMIN_GM_LEVEL, 1)),
+        // Shown on the connect page
+        serverAddress: env.SERVER_ADDRESS || '',
+        discordUrl: httpsUrl(env.DISCORD_URL),
+        // Login server probed for the online or offline badge
+        gameHost: env.GAME_HOST || '127.0.0.1',
+        gamePort: int(env.GAME_PORT, 54231),
         turnstileSiteKey: env.TURNSTILE_SITE_KEY || '',
         turnstileSecretKey: env.TURNSTILE_SECRET_KEY || '',
         db: {

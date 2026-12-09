@@ -11,12 +11,14 @@ const pool = mysql.createPool({
     connectionLimit: 5,
     queueLimit: 50,
     charset: 'utf8mb4',
+    // The portal's own dates are stored and read as UTC
+    timezone: 'Z',
 });
 
 const app = createApp({ config, pool });
 
 const server = app.listen(config.port, config.host, () => {
-    console.log(`Account portal listening on http://${config.host}:${config.port}`);
+    console.log(`Portal listening on http://${config.host}:${config.port}`);
     if (!config.turnstileSiteKey || !config.turnstileSecretKey) {
         console.warn('Captcha is disabled (TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY not set).');
     }

@@ -50,3 +50,55 @@ export function validateSignup(input) {
         values: { username, password, email },
     };
 }
+
+export function validateLogin(input) {
+    const username = typeof input?.username === 'string' ? input.username.trim() : '';
+    const password = typeof input?.password === 'string' ? input.password : '';
+    const otp = typeof input?.otp === 'string' ? input.otp.trim() : '';
+    // Looser than signup on purpose: accounts made in the game launcher may use other characters.
+    const ok = username.length >= 1 && username.length <= USERNAME_MAX && password.length >= 1 && password.length <= PASSWORD_MAX && otp.length <= 6;
+    return { ok, values: { username, password, otp } };
+}
+
+export function validateNewPassword(input, username) {
+    const errors = {};
+    const password = typeof input?.password === 'string' ? input.password : '';
+    const confirm = typeof input?.confirm === 'string' ? input.confirm : '';
+    const current = typeof input?.current === 'string' ? input.current : '';
+    const otp = typeof input?.otp === 'string' ? input.otp.trim() : '';
+
+    if (current.length < 1 || current.length > PASSWORD_MAX) {
+        errors.current = 'Enter your current password.';
+    }
+
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+        errors.password = `Password must be ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`;
+    } else if (!PASSWORD_RE.test(password)) {
+        errors.password = 'Password may only contain letters, numbers and common symbols, with no spaces.';
+    } else if (password.toLowerCase() === String(username).toLowerCase()) {
+        errors.password = 'Password must be different from the username.';
+    } else if (password === current) {
+        errors.password = 'The new password must be different from the current one.';
+    }
+
+    if (!errors.password && password !== confirm) {
+        errors.confirm = 'Passwords do not match.';
+    }
+
+    return { ok: Object.keys(errors).length === 0, errors, values: { current, password, otp } };
+}
+
+export function validateEmailChange(input) {
+    const errors = {};
+    const email = typeof input?.email === 'string' ? input.email.trim() : '';
+    const password = typeof input?.['email-password'] === 'string' ? input['email-password'] : '';
+
+    if (email !== '' && (email.length > EMAIL_MAX || !EMAIL_RE.test(email))) {
+        errors.email = 'Enter a valid email address, or leave it empty.';
+    }
+    if (password.length < 1 || password.length > PASSWORD_MAX) {
+        errors.password = 'Enter your current password.';
+    }
+
+    return { ok: Object.keys(errors).length === 0, errors, values: { email, password } };
+}

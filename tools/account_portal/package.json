@@ -1,12 +1,13 @@
 {
   "name": "xi-account-portal",
   "version": "1.0.0",
-  "description": "Web page for players to create a game account",
+  "description": "Player web portal: accounts, characters, news and events",
   "private": true,
   "type": "module",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
+    "setup-db": "node src/setup_db.js",
     "test": "node --test"
   },
   "engines": {

@@ -3,10 +3,11 @@ import { test } from 'node:test';
 import bcrypt from 'bcryptjs';
 
 import { createAccount, hashPassword, UsernameTakenError } from '../src/accounts.js';
-import { createApp } from '../src/app.js';
 import { dbSecurityOptions } from '../src/config.js';
 import { issueCsrfToken, verifyCsrfToken } from '../src/security.js';
 import { validateSignup } from '../src/validation.js';
+import { createFakeDb } from '../testing/fake_db.js';
+import { withServer as withPortal } from '../testing/helpers.js';
 
 const good = { username: 'Tarutaru_01', password: 'Sup3rSecret!', confirm: 'Sup3rSecret!', email: '' };
 
@@ -43,33 +44,8 @@ test('csrf tokens verify, expire and resist tampering', () => {
     assert.equal(verifyCsrfToken('secret', undefined), false);
 });
 
-// Minimal stand-in for a mysql2 pool backed by an in-memory accounts list.
-function fakePool(rows = []) {
-    const conn = {
-        async query(sql) {
-            if (sql.includes('GET_LOCK')) return [[{ got: 1 }]];
-            if (sql.includes('RELEASE_LOCK')) return [[{}]];
-            if (sql.includes('MAX(id)')) return [[{ max_id: rows.reduce((m, r) => Math.max(m, r.id), 0) }]];
-            throw new Error(`unexpected query: ${sql}`);
-        },
-        async execute(sql, params) {
-            if (sql.startsWith('SELECT id FROM accounts')) {
-                return [rows.filter((r) => r.login.toLowerCase() === params[0].toLowerCase())];
-            }
-            if (sql.startsWith('INSERT INTO accounts')) {
-                const [id, login, password, current_email, registration_email, status, priv] = params;
-                rows.push({ id, login, password, current_email, registration_email, status, priv });
-                return [{ affectedRows: 1 }];
-            }
-            throw new Error(`unexpected statement: ${sql}`);
-        },
-        release() {},
-    };
-    return { rows, getConnection: async () => conn };
-}
-
 test('createAccount starts ids at 1000 and then increments', async () => {
-    const pool = fakePool();
+    const pool = createFakeDb();
     assert.equal((await createAccount(pool, { username: 'first', password: 'Sup3rSecret!' })).id, 1000);
     assert.equal((await createAccount(pool, { username: 'second', password: 'Sup3rSecret!' })).id, 1001);
     assert.equal(pool.rows[0].status, 1);
@@ -78,38 +54,31 @@ test('createAccount starts ids at 1000 and then increments', async () => {
 });
 
 test('createAccount refuses a taken name, ignoring case', async () => {
-    const pool = fakePool([{ id: 1000, login: 'Shantotto' }]);
+    const pool = createFakeDb({ accounts: [{ id: 1000, login: 'Shantotto' }] });
     await assert.rejects(createAccount(pool, { username: 'shantotto', password: 'Sup3rSecret!' }), UsernameTakenError);
     assert.equal(pool.rows.length, 1);
 });
 
+// Runs the portal with an empty database and a helper that posts a signup.
 async function withServer(options, fn) {
-    const config = { secret: 'test-secret', serverName: 'Test', trustProxy: 0, signupsPerHour: 2, turnstileSiteKey: '', turnstileSecretKey: '', ...options.config };
-    const pool = options.pool ?? fakePool();
-    const app = createApp({ config, pool, verifyTurnstile: options.verifyTurnstile });
-    const server = app.listen(0, '127.0.0.1');
-    await new Promise((resolve) => server.once('listening', resolve));
-    const base = `http://127.0.0.1:${server.address().port}`;
-    const { csrfToken } = await (await fetch(`${base}/api/config`)).json();
-    const post = (body, token = csrfToken) =>
-        fetch(`${base}/api/register`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { 'X-CSRF-Token': token, Cookie: `portal_csrf=${encodeURIComponent(token)}` } : {}),
-            },
-            body: JSON.stringify(body),
-        });
-    try {
+    await withPortal({ pool: createFakeDb(), ...options }, async ({ base, pool }) => {
+        const { csrfToken } = await (await fetch(`${base}/api/config`)).json();
+        const post = (body, token = csrfToken) =>
+            fetch(`${base}/api/register`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    ...(token ? { 'X-CSRF-Token': token, Cookie: `portal_csrf=${encodeURIComponent(token)}` } : {}),
+                },
+                body: JSON.stringify(body),
+            });
         await fn({ base, post, pool });
-    } finally {
-        server.close();
-    }
+    });
 }
 
 test('http: full signup flow', async () => {
     await withServer({}, async ({ base, post, pool }) => {
-        const page = await fetch(base);
+        const page = await fetch(`${base}/signup`);
         assert.equal(page.status, 200);
         assert.match(await page.text(), /Create your account/);
         assert.ok(page.headers.get('content-security-policy'));
