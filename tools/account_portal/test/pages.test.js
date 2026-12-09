@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { escapeHtml, html } from '../src/views.js';
-import { formatPlaytime, prettyZoneName } from '../src/gamedata.js';
+import { formatPlaytime, prettyZoneName, race } from '../src/gamedata.js';
 import { seededDb, withServer } from '../testing/helpers.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -104,7 +105,7 @@ test('characters: a player sees only their own', async () => {
         assert.match(sheet.body, /BLM 37/);
         assert.match(sheet.body, /Jugner Forest/);
         assert.match(sheet.body, /1,248h 36m/);
-        assert.match(sheet.body, /race-hume\.jpg/);
+        assert.match(sheet.body, /race-hume-f\.jpg/);
         assert.match(sheet.body, /class="job-main"><abbr title="White Mage">WHM<\/abbr><span>75/);
         assert.match(sheet.body, /class="job-locked"><abbr title="Paladin">PLD<\/abbr><span>-/);
 
@@ -254,4 +255,27 @@ test('unknown pages, the sign-up page and static files', async () => {
         assert.equal((await fetch(`${base}/.env`)).status, 404);
         assert.equal((await fetch(`${base}/..%2Fsrc%2Fserver.js`)).status, 404);
     });
+});
+
+test('every race id has its own portrait of the right gender', () => {
+    const expected = {
+        1: ['Hume', 'hume-m'],
+        2: ['Hume', 'hume-f'],
+        3: ['Elvaan', 'elvaan-m'],
+        4: ['Elvaan', 'elvaan-f'],
+        5: ['Tarutaru', 'tarutaru-m'],
+        6: ['Tarutaru', 'tarutaru-f'],
+        7: ['Mithra', 'mithra'],
+        8: ['Galka', 'galka'],
+    };
+    for (const [id, [name, art]] of Object.entries(expected)) {
+        assert.deepEqual(race(id), { name, art });
+        for (const suffix of ['', '-sm']) {
+            const file = new URL(`../public/art/race-${art}${suffix}.jpg`, import.meta.url);
+            assert.equal(existsSync(file), true, file.pathname);
+        }
+    }
+    assert.equal(new Set(Object.values(expected).map(([, art]) => art)).size, 8);
+    // an unknown id still gets a picture that exists
+    assert.equal(race(99).art, 'hume-m');
 });

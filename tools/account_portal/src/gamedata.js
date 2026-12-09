@@ -38,20 +38,21 @@ export function jobName(id) {
     return JOBS_BY_ID.get(Number(id))?.name ?? '';
 }
 
-// CharRace in src/map/entities/char_entity.h. "art" picks the portrait file.
+// CharRace in src/map/entities/char_entity.h. "art" picks the portrait file,
+// public/art/race-<art>.jpg, with -m and -f for the races that have both genders.
 const RACES = {
-    1: { name: 'Hume', art: 'hume' },
-    2: { name: 'Hume', art: 'hume' },
-    3: { name: 'Elvaan', art: 'elvaan' },
-    4: { name: 'Elvaan', art: 'elvaan' },
-    5: { name: 'Tarutaru', art: 'tarutaru' },
-    6: { name: 'Tarutaru', art: 'tarutaru' },
+    1: { name: 'Hume', art: 'hume-m' },
+    2: { name: 'Hume', art: 'hume-f' },
+    3: { name: 'Elvaan', art: 'elvaan-m' },
+    4: { name: 'Elvaan', art: 'elvaan-f' },
+    5: { name: 'Tarutaru', art: 'tarutaru-m' },
+    6: { name: 'Tarutaru', art: 'tarutaru-f' },
     7: { name: 'Mithra', art: 'mithra' },
     8: { name: 'Galka', art: 'galka' },
 };
 
 export function race(id) {
-    return RACES[Number(id)] ?? { name: 'Adventurer', art: 'hume' };
+    return RACES[Number(id)] ?? { name: 'Adventurer', art: 'hume-m' };
 }
 
 // scripts/enum/nation.codegen.lua
