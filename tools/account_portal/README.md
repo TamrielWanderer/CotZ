@@ -41,6 +41,18 @@ CREATE USER 'portal'@'%' IDENTIFIED BY 'a-strong-password';
 GRANT SELECT, INSERT ON xidb.accounts TO 'portal'@'%';
 ```
 
+### "Server requested authentication using sha256_password"
+
+This appears when the database user signs in with `sha256_password` or `caching_sha2_password`
+(the MySQL 8 default) over an unencrypted connection. Pick one:
+
+- Database on the same machine as the portal: nothing to do, as long as `XI_NETWORK_SQL_HOST` is
+  `127.0.0.1` or `localhost`.
+- Database in Docker or on a private network you trust: set
+  `XI_NETWORK_SQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true`.
+- Database reached over any other network: set `XI_NETWORK_SQL_TLS=on` (or `verify`) so the
+  connection is encrypted.
+
 ### With Docker
 
 Add this service to your own `docker-compose.yml` (not to `dev.docker-compose.yml`):
@@ -53,6 +65,7 @@ Add this service to your own `docker-compose.yml` (not to `dev.docker-compose.ym
       <<: *dbcreds
       XI_NETWORK_SQL_HOST: database
       XI_NETWORK_SQL_PORT: 3306
+      XI_NETWORK_SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
       SERVER_NAME: CotZ
       PORTAL_SECRET: change-me-to-a-long-random-string
       TURNSTILE_SITE_KEY: ''

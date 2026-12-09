@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 
 import { createAccount, hashPassword, UsernameTakenError } from '../src/accounts.js';
 import { createApp } from '../src/app.js';
+import { dbSecurityOptions } from '../src/config.js';
 import { issueCsrfToken, verifyCsrfToken } from '../src/security.js';
 import { validateSignup } from '../src/validation.js';
 
@@ -158,4 +159,17 @@ test('http: signups per address are rate limited', async () => {
         assert.equal((await post({ ...good, username: 'two_2' })).status, 201);
         assert.equal((await post({ ...good, username: 'three_3' })).status, 429);
     });
+});
+
+test('database security options', () => {
+    assert.deepEqual(dbSecurityOptions({}, '127.0.0.1'), { allowPublicKeyRetrieval: true });
+    assert.deepEqual(dbSecurityOptions({}, 'localhost'), { allowPublicKeyRetrieval: true });
+    assert.deepEqual(dbSecurityOptions({}, 'db.example.com'), { allowPublicKeyRetrieval: false });
+    assert.deepEqual(dbSecurityOptions({ XI_NETWORK_SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true' }, 'database'), {
+        allowPublicKeyRetrieval: true,
+    });
+    assert.deepEqual(dbSecurityOptions({ XI_NETWORK_SQL_ALLOW_PUBLIC_KEY_RETRIEVAL: 'false' }, '127.0.0.1'), {});
+    assert.deepEqual(dbSecurityOptions({ XI_NETWORK_SQL_TLS: 'on' }, 'db.example.com').ssl, { rejectUnauthorized: false });
+    assert.deepEqual(dbSecurityOptions({ XI_NETWORK_SQL_TLS: 'verify' }, 'db.example.com').ssl, { rejectUnauthorized: true });
+    assert.throws(() => dbSecurityOptions({ XI_NETWORK_SQL_TLS: 'maybe' }, 'x'));
 });
