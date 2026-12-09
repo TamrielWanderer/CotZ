@@ -247,7 +247,7 @@ test('unknown pages, the sign-up page and static files', async () => {
 
         const signup = await client().get('/signup');
         assert.match(signup.body, /Create your account/);
-        assert.match(signup.body, /src="\/js\/signup\.js"/);
+        assert.match(signup.body, /src="\/js\/signup\.js\?v=[0-9a-f]{12}"/);
 
         for (const asset of ['/css/portal.css', '/js/signup.js', '/fonts/cinzel-latin-700-normal.woff2', '/art/hero.jpg', '/art/race-galka.jpg']) {
             assert.equal((await fetch(base + asset)).status, 200, asset);
