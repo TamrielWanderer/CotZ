@@ -1,6 +1,4 @@
 import crypto from 'node:crypto';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
@@ -13,13 +11,13 @@ import {
     getAccount,
     UsernameTakenError,
 } from './accounts.js';
+import { cacheControlFor, PUBLIC_DIR, stylesheet } from './assets.js';
 import * as content from './content.js';
 import * as game from './game.js';
 import { FailureTracker, issueCsrfToken, readCookie, SessionStore, verifyCsrfToken, verifyTurnstile as defaultVerifyTurnstile } from './security.js';
 import { validateEmailChange, validateLogin, validateNewPassword, validateSignup } from './validation.js';
 import * as views from './views.js';
 
-const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const CSRF_COOKIE = 'portal_csrf';
 const SESSION_COOKIE = 'portal_sid';
 const ID_RE = /^[1-9]\d{0,8}$/;
@@ -89,7 +87,25 @@ export function createApp({
 
     // Pictures, fonts and styles are served before the rate limits so that one
     // page view does not use up the allowance.
-    app.use(express.static(PUBLIC_DIR, { index: false, maxAge: '1h' }));
+    // The stylesheet is sent with the links inside it versioned (see assets.js).
+    app.get('/css/portal.css', (req, res, next) => {
+        const sheet = stylesheet();
+        if (!sheet) {
+            return next();
+        }
+        res.set('Cache-Control', cacheControlFor(req));
+        return res.type('text/css').send(sheet.text);
+    });
+
+    app.use(
+        express.static(PUBLIC_DIR, {
+            index: false,
+            cacheControl: false,
+            setHeaders: (res) => {
+                res.set('Cache-Control', cacheControlFor(res.req));
+            },
+        }),
+    );
 
     app.use(rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
 

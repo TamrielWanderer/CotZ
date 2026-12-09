@@ -1,3 +1,4 @@
+import { versionAssetLinks } from './assets.js';
 import { IMAGES } from './content.js';
 
 // Server-side HTML. Every value placed into a template with ${...} is escaped
@@ -159,7 +160,7 @@ function document(ctx, { title, bodyClass = '', scripts = [] }, body) {
     ${scripts.map((src) => html`<script src="${src}" defer></script>`)}
 </body>
 </html>`;
-    return page.toString();
+    return versionAssetLinks(page.toString());
 }
 
 const TOP_NAV = [

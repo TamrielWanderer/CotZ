@@ -203,3 +203,10 @@ The tests run the whole app against an in-memory stand-in for the database
 The pictures in `public/art` were generated for this portal and contain no official game artwork
 or logos. The fonts in `public/fonts` are Cinzel and Inter, both under the SIL Open Font License;
 the license texts are next to them.
+
+### Replacing a picture
+
+Every link to a file in `public/` carries a `?v=` value made from the file's content, for example
+`/art/hero.jpg?v=1a2b3c4d5e6f`. Browsers keep versioned files for a year, and a replaced file gets
+a new address, so visitors see new art on their next page load. You can overwrite a picture and
+keep its file name. No restart is needed.
