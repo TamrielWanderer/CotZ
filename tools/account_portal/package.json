@@ -1,0 +1,23 @@
+{
+  "name": "xi-account-portal",
+  "version": "1.0.0",
+  "description": "Player web portal: accounts, characters, news and events",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "setup-db": "node src/setup_db.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.1.0",
+    "mysql2": "^3.14.0"
+  }
+}
